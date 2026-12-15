@@ -16,6 +16,7 @@ src/posts/<分类>/<文章>/
   zh.mdx  ja.mdx  en.mdx   每种语言一个文件，有哪个就发布哪个
   img/                     插图，三种语言共用
   parts/                   只属于这篇文章的动画
+  code/                    文章里的数字由这里的代码跑出来，包括曲线图的 CSV
 src/components/            所有文章共用的组件
 src/styles/                样式
 src/i18n/                  界面文字、分类名、角色译名
@@ -30,7 +31,7 @@ src/i18n/                  界面文字、分类名、角色译名
 2. 翻译这些内容：
    - 开头的 `title`、`description`、`kicker`、`lede`、`context`、`cover`，以及 `toc` 里的 `label`
    - 正文、代码里的注释、代码块的 `title="…"`
-   - 组件参数里的文字：`alt`、`scene`、`tease`、`title`、`badge`、`at`、`labels`、`captions`、`caption`、`heads`、`rows`
+   - 组件参数里的文字：`alt`、`scene`、`tease`、`title`、`badge`、`at`、`labels`、`captions`、`caption`、`heads`、`rows`，以及曲线图的 `label` 和 `series` 里的名字
 3. 这些保持原样：`import`、`id`、`icon`、`who`、`tone`、`mark`、`ticket`、`leftStamp`、`rightStamp`，以及文字里的 `[A]` `[B]` `[C]` `[X]` `[Y]`（彩色字母）和 `((会话))`（词后面的小字）。
 4. `npm run build`。动画的 `captions` 少一条、`labels` 漏一个都会报错，并指出是哪个页面。
 
@@ -55,6 +56,7 @@ src/i18n/                  界面文字、分类名、角色译名
 | `skit.css` | 插图小剧场 |
 | `lanes.css` | 泳道图 |
 | `stepper.css` | 循环小动画的外框、方框、箭头 |
+| `chart.css` | 曲线图 |
 | 文章的 `parts/scenes.css` | 那篇文章里每段动画的画面 |
 
 ## 写文章用的组件
@@ -74,6 +76,42 @@ src/i18n/                  界面文字、分类名、角色译名
 ```
 
 `<Lanes>` 的写法见 `src/components/Lanes.astro` 开头的说明，循环动画见 `Stepper.astro`。
+
+### 公式
+
+`$…$` 写在行内，`$$…$$` 单独成行，用 LaTeX 语法，构建时由 KaTeX 渲染。正文、小剧场、表格里都能用，标题等组件参数里不行。
+
+- 写美元金额时用 `\$5`，否则会被当成公式。
+- 公式里的中文放进 `\text{…}`，标点用半角。
+- 手机上长公式只能左右滑动，尽量用 `\begin{aligned}` 拆成几行。
+- 公式写错会让构建失败，并指出位置。
+
+### 曲线图
+
+数据用 CSV，一行一个点，由 `code/` 里的代码写出来，直接导入：
+
+```mdx
+import LineChart from '../../../components/LineChart.astro';
+import curve from './code/curve.csv?raw';
+
+<LineChart
+  title="图想说明的结论"
+  csv={curve}
+  x={{ col: 'step', label: '训练步数' }}
+  y={{ col: 'reward', label: '平均奖励', band: ['lo', 'hi'] }}
+  by="run"
+  series={{ a: '方法甲', b: '方法乙' }}
+  refs={[{ y: 1, label: '满分 1' }]}
+  caption="任务、规模、种子数，阴影代表什么"
+/>
+```
+
+- `col` 是 CSV 的列名。`by` 是区分各条线的列，`series` 把那一列的值对应到显示的名字；只有一条线时两个都不写。
+- `band` 是阴影的上下界，`refs` 是水平虚线，都可以不写。
+- 对数轴加 `scale: 'log2'` 或 `'log10'`，固定范围加 `domain: [0, 1]`。
+- 颜色按 `series` 的顺序分配。同一个方法在几张图里顺序不同时，写成 `{ label: '方法乙', color: 2 }` 固定颜色。
+- 最多 6 条线，每条最多 500 个点。重复实验先在代码里汇总，空单元格会断开线。
+- 列名写错、数据不是数字等问题会让构建失败。
 
 ## 域名
 

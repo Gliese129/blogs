@@ -1,0 +1,141 @@
+---
+/**
+ * Lines over a numeric x, drawn at build time from a CSV the post's own code
+ * wrote. See ChartProps in lib/chart.ts for the data props.
+ *
+ *   import curve from './code/curve.csv?raw';
+ *
+ *   <LineChart
+ *     title="What the reader should see" csv={curve}
+ *     x={{ col: 'step', label: 'Step' }}
+ *     y={{ col: 'reward', label: 'Mean reward', band: ['lo', 'hi'] }}
+ *     by="run" series={{ a: 'Method A', b: 'Method B' }}
+ *     caption="Task, size, number of seeds, what the band means"
+ *   />
+ *
+ * The SVG stretches to the plot and holds only lines; text and dots are HTML,
+ * so they keep their size on phones.
+ */
+import '../styles/chart.css';
+import { currentLang, t } from '../i18n';
+import { chart, ems, type ChartProps } from '../lib/chart';
+import { rich } from '../lib/rich';
+
+interface Props extends ChartProps {
+  /** What the chart shows, as a statement. */
+  title: string;
+  /** Conditions: task, machine, number of runs, what the band means. */
+  caption?: string;
+}
+
+const { title, caption, ...props } = Astro.props;
+const { x, y } = props;
+const d = t(currentLang(Astro.url.pathname));
+const c = chart(props, title);
+const color = (n: number) => `--s:var(--s${n})`;
+const gutter = Math.max(...c.yTicks.map((k) => ems(k.label)));
+const names = c.named ? Math.max(...c.lines.map((l) => ems(l.label))) : 0;
+const data = { lines: c.lines.map(({ label, color }) => ({ label, color })), rows: c.rows };
+---
+
+<figure class:list={['chart', { named: c.named }]} style={`--gutter:${gutter.toFixed(2)}em;--names:${names.toFixed(2)}em`} data-chart={JSON.stringify(data)}>
+  <div class="ch-title">{title}</div>
+  {c.lines.length > 1 && <div class="ch-legend">{c.lines.map((l) => <span style={color(l.color)}><i class="ch-key" />{l.label}</span>)}</div>}
+  <div class="ch-y">{y.label}</div>
+  <div class="ch-plot" tabindex="0" role="group" aria-label={title}>
+    {c.yTicks.map((k) => <span class="ch-yt" style={`top:${k.at}%`}>{k.label}</span>)}
+    {c.xTicks.map((k) => <span class="ch-xt" style={`left:${k.at}%`}>{k.label}</span>)}
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      {c.yTicks.map((k) => <path class="ch-grid" d={`M0,${k.at}H100`} />)}
+      {c.lines.map((l) => l.band && <path class="ch-band" style={color(l.color)} d={l.band} />)}
+      {c.refs.map((r) => <path class="ch-ref" d={`M0,${r.at}H100`} />)}
+      {c.lines.map((l) => <path class="ch-line" style={color(l.color)} d={l.path} />)}
+    </svg>
+    {c.lines.map((l) => l.dots.map((p) => <i class="ch-dot" style={`${color(l.color)};left:${p.x}%;top:${p.y}%`} />))}
+    {c.refs.map((r) => <span class="ch-rl" style={`top:${r.at}%`}>{r.label}</span>)}
+    {c.named && c.lines.map((l) => <span class="ch-name" style={`top:${l.end.y}%`}>{l.label}</span>)}
+    <div class="ch-cross" hidden></div>
+    <div class="ch-tip" aria-live="polite" hidden></div>
+  </div>
+  <div class="ch-x">{x.label}</div>
+  {caption && <figcaption set:html={rich(caption)} />}
+  <details class="ch-data">
+    <summary>{d.chartData}</summary>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>{x.label}</th>{c.lines.map((l) => <th>{l.label}</th>)}</tr></thead>
+        <tbody>{c.table.rows.map((r) => <tr><td>{r.x}</td>{r.values.map((v) => <td>{v ?? '–'}</td>)}</tr>)}</tbody>
+      </table>
+    </div>
+    {c.table.every > 1 && <p>{d.chartSampled(c.table.every)}</p>}
+  </details>
+</figure>
+
+<script>
+  // A line follows the pointer or the arrow keys and reads out every series.
+  type Data = { lines: { label: string; color: number }[]; rows: { at: number; x: string; values: (string | null)[]; ys: (number | null)[] }[] };
+  const el = (tag: string, className: string, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
+
+  for (const figure of document.querySelectorAll<HTMLElement>('[data-chart]')) {
+    const { lines, rows }: Data = JSON.parse(figure.dataset.chart!);
+    const plot = figure.querySelector<HTMLElement>('.ch-plot')!;
+    const cross = figure.querySelector<HTMLElement>('.ch-cross')!;
+    const tip = figure.querySelector<HTMLElement>('.ch-tip')!;
+    let now = -1;
+
+    const hide = () => {
+      now = -1;
+      cross.hidden = tip.hidden = true;
+    };
+    const go = (i: number) => {
+      if (i === now) return;
+      now = i;
+      const row = rows[i];
+      cross.style.left = `${row.at}%`;
+      cross.replaceChildren(
+        ...row.ys.flatMap((y, j) => {
+          if (y === null) return [];
+          const dot = el('i', 'ch-dot');
+          dot.style.cssText = `--s:var(--s${lines[j].color});left:0;top:${y}%`;
+          return [dot];
+        }),
+      );
+      tip.replaceChildren(
+        el('div', 'ch-at', row.x),
+        ...row.values.flatMap((value, j) => {
+          if (value === null) return [];
+          const item = el('div', 'ch-item');
+          item.style.setProperty('--s', `var(--s${lines[j].color})`);
+          item.append(el('i', 'ch-key'), el('b', '', value), el('span', '', lines.length > 1 ? lines[j].label : ''));
+          return [item];
+        }),
+      );
+      cross.hidden = tip.hidden = false;
+      // Beside the line, on the side with more room, and never past the plot.
+      const at = (row.at / 100) * plot.clientWidth;
+      const left = row.at < 50 ? at + 12 : at - 12 - tip.offsetWidth;
+      tip.style.left = `${Math.max(0, Math.min(left, plot.clientWidth - tip.offsetWidth))}px`;
+    };
+
+    const point = (e: PointerEvent) => {
+      const box = plot.getBoundingClientRect();
+      const at = ((e.clientX - box.left) / box.width) * 100;
+      let best = 0;
+      rows.forEach((r, i) => Math.abs(r.at - at) < Math.abs(rows[best].at - at) && (best = i));
+      go(best);
+    };
+    plot.addEventListener('pointermove', point);
+    plot.addEventListener('pointerdown', point);
+    plot.addEventListener('pointerleave', hide);
+    plot.addEventListener('blur', hide);
+    plot.addEventListener('keydown', (e) => {
+      const last = rows.length - 1;
+      const step = Math.max(1, Math.round(rows.length / 40));
+      const to = { ArrowRight: now + step, ArrowLeft: now < 0 ? last : now - step, Home: 0, End: last }[e.key];
+      if (e.key === 'Escape') hide();
+      if (to === undefined) return;
+      e.preventDefault();
+      go(Math.max(0, Math.min(last, to)));
+    });
+  }
+</script>

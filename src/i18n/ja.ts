@@ -17,6 +17,8 @@ const ja: Dict = {
   copy: 'コピー',
   copied: 'コピーしました',
   copyFailed: 'コピーできませんでした',
+  chartData: 'データを見る',
+  chartSampled: (n: number) => `${n} 行ごとに 1 行を表示`,
   notFound: 'ページが見つかりません',
   backHome: 'ホームへ戻る',
   characters: { sig: 'シグリカ', dan: 'ダーニャ' },

@@ -17,6 +17,8 @@ const en: Dict = {
   copy: 'Copy',
   copied: 'Copied',
   copyFailed: 'Copy failed',
+  chartData: 'Show the data',
+  chartSampled: (n: number) => `One row in ${n}`,
   notFound: 'Page not found',
   backHome: 'Back to home',
   characters: { sig: 'Sigrika', dan: 'Denia' },

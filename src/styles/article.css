@@ -66,6 +66,10 @@ th { font-size: 13.5px; color: var(--mute); font-weight: 500; }
   .stack td { min-height: calc(1.6em + 6px); }
 }
 
+/* formulas: a long one scrolls inside its own line */
+.katex { font-size: 1.12em; }
+.katex-display { margin: 16px 0; padding-block: 4px; overflow: auto hidden; }
+
 /* code */
 .codebox { margin: 14px 0; border-radius: 14px; background: var(--soft); }
 .codehead { display: flex; justify-content: space-between; align-items: center; font-size: 13.5px; color: var(--mute); padding: 7px 8px 0 16px; }

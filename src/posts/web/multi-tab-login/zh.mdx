@@ -623,10 +623,6 @@ App 比浏览器多一个风险：它自己也会读写 Cookie，比如把登录
 
 以上链接于 2026 年 12 月 15 日核对。
 
-### 关于这次测试
-
-2026 年 12 月 13 日，日本时间。每次都从全新的 Chromium 浏览器上下文开始，单标签对照 11 个请求，双标签测试 23 个请求。文中的 A、B、C 只表示同一次测试内相同的值，真实的 Cookie、CSRF token 和账号信息都没有出现在本文中。服务器内部行为是根据请求和响应推断的，没有服务端日志佐证。
-
 [laravel-guard]: https://github.com/laravel/framework/blob/12.x/src/Illuminate/Auth/SessionGuard.php
 [rails-guide]: https://guides.rubyonrails.org/security.html#session-fixation-countermeasures
 [django]: https://docs.djangoproject.com/en/stable/ref/csrf/#why-might-a-user-encounter-a-csrf-validation-failure-after-logging-in

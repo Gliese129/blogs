@@ -15,6 +15,8 @@ const zh = {
   copy: '复制',
   copied: '已复制',
   copyFailed: '复制失败',
+  chartData: '查看数据',
+  chartSampled: (n: number) => `每 ${n} 行取一行`,
   notFound: '没有这个页面',
   backHome: '回到首页',
   characters: { sig: '西格莉卡', dan: '达妮娅' },

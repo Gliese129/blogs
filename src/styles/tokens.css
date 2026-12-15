@@ -24,6 +24,15 @@
   --tb: light-dark(#6e4ce0, #9d84ff);
   --tc: var(--ok);
 
+  /* chart series, in this order. The order keeps neighbours apart for
+     colour-blind readers, so check any change with a palette validator. */
+  --s1: light-dark(#257de0, #338ced);
+  --s2: light-dark(#f47230, #e76624);
+  --s3: light-dark(#00b894, #00a888);
+  --s4: light-dark(#f2a600, #d28e05);
+  --s5: light-dark(#ee7fac, #e24d8b);
+  --s6: light-dark(#008a17, #0aac23);
+
   /* characters: name colour and bubble */
   --sig: light-dark(#e8650f, #ff9d52);
   --sig-bubble: light-dark(#fff3ea, #2b1c10);

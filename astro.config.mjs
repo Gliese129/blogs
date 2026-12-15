@@ -3,7 +3,10 @@ import { defineConfig } from 'astro/config';
 import mdx from '@astrojs/mdx';
 import { unified } from '@astrojs/markdown-remark';
 import sitemap from '@astrojs/sitemap';
+import rehypeKatex from 'rehype-katex';
 import remarkCjkFriendly from 'remark-cjk-friendly';
+import remarkMath from 'remark-math';
+import mathErrors from './src/lib/math-errors.mjs';
 
 // The deploy workflow passes --site and --base, so the same source works at
 // gliese129.github.io/blogs/ and at a custom domain.
@@ -16,7 +19,11 @@ export default defineConfig({
   ],
   markdown: {
     // Lets **bold。** be followed directly by Chinese or Japanese text.
-    processor: unified({ remarkPlugins: [remarkCjkFriendly] }),
+    // $…$ and $$…$$ are formulas, rendered at build time.
+    processor: unified({
+      remarkPlugins: [remarkCjkFriendly, remarkMath],
+      rehypePlugins: [[rehypeKatex, { strict: 'error' }], mathErrors],
+    }),
     shikiConfig: {
       themes: { light: 'github-light', dark: 'github-dark' },
       defaultColor: false,
