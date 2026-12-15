@@ -4,7 +4,6 @@ import type { ImageMetadata } from 'astro';
 import '../styles/tokens.css';
 import '../styles/base.css';
 import '../styles/site.css';
-import { site } from '../config';
 import { defaultLang, langs, localePath, t, type Lang } from '../i18n';
 
 interface Props {
@@ -35,14 +34,14 @@ const fonts = {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{page ? `${title} · ${site.name}` : title}</title>
+    <title>{page ? `${title} · ${d.siteName}` : title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
     {available.map((l) => <link rel="alternate" hreflang={t(l).htmlLang} href={absolute(localePath(l, page))} />)}
     {available.includes(defaultLang) && <link rel="alternate" hreflang="x-default" href={absolute(localePath(defaultLang, page))} />}
     <link rel="icon" type="image/svg+xml" href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/favicon.svg`} />
     <meta property="og:type" content={page.includes('/') ? 'article' : 'website'} />
-    <meta property="og:site_name" content={site.name} />
+    <meta property="og:site_name" content={d.siteName} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
@@ -54,7 +53,7 @@ const fonts = {
   </head>
   <body>
     <header class="site pad">
-      <a class="brand" href={localePath(lang)}>{site.name}</a>
+      <a class="brand" href={localePath(lang)}>{d.siteName}</a>
       <nav aria-label={d.language}>
         {available.map((l) => (
           <a href={localePath(l, page)} lang={t(l).htmlLang} aria-current={l === lang ? 'page' : undefined}>{t(l).langName}</a>

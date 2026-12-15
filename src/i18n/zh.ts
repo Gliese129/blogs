@@ -1,6 +1,7 @@
 const zh = {
   htmlLang: 'zh-Hans',
   langName: '中文',
+  siteName: 'Gliese129 的博客',
   tagline: '做项目时遇到的问题，和弄清楚它们的过程。',
   allPosts: '全部文章',
   categories: { web: 'Web' } as Record<string, string>,

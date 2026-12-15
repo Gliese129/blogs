@@ -1,11 +1,16 @@
 /* header, home and category pages */
 .site { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 8px; padding-inline: max(5vw, 18px, (100% - var(--page)) / 2); font-size: 14.5px; }
-.site .brand { font-weight: 700; font-size: 17px; color: var(--ink); text-decoration: none; }
+.site .brand { font-weight: 700; font-size: 17px; color: var(--ink); text-decoration: none; white-space: nowrap; }
 .site nav { display: flex; gap: 2px; }
-.site nav a { color: var(--mute); text-decoration: none; padding: 6px 10px; border-radius: 99px; }
+.site nav a { white-space: nowrap; color: var(--mute); text-decoration: none; padding: 6px 10px; border-radius: 99px; }
 .site nav a:hover { color: var(--ink); background: var(--soft); }
 .site nav a[aria-current] { color: var(--ink); font-weight: 700; }
 .site nav a:only-child { display: none; }
+@media (max-width: 480px) {
+  .site .brand { font-size: 16px; }
+  .site nav { gap: 0; margin-right: -7px; }
+  .site nav a { font-size: 13px; padding-inline: 7px; }
+}
 
 .home { box-sizing: content-box; max-width: var(--page); margin: 0 auto; padding-block: clamp(20px, 3vw, 40px) 56px; }
 .home h1 { font-size: clamp(29px, 3.3vw, 40px); line-height: 1.2; font-weight: 900; margin: 0 0 6px; }

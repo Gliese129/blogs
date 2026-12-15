@@ -1,7 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
 import PostList from '../../components/PostList.astro';
-import { site } from '../../config';
 import { langFromParam, langParam, langs, localePath, t } from '../../i18n';
 import { allPosts } from '../../lib/posts';
 
@@ -13,9 +12,9 @@ const posts = await allPosts();
 const categories = [...new Set(posts.map((p) => p.category))];
 ---
 
-<Base lang={lang} page="" title={site.name} description={d.tagline}>
+<Base lang={lang} page="" title={d.siteName} description={d.tagline}>
   <main class="home pad">
-    <h1>{site.name}</h1>
+    <h1>{d.siteName}</h1>
     <p>{d.tagline}</p>
     <nav class="cats">
       <a href={localePath(lang)} aria-current="page">{d.allPosts}</a>

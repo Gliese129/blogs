@@ -3,6 +3,7 @@ import type { Dict } from './index';
 const ja: Dict = {
   htmlLang: 'ja',
   langName: '日本語',
+  siteName: 'Gliese129 のブログ',
   tagline: '開発中に出会った問題と、それを解き明かすまでの記録。',
   allPosts: 'すべての記事',
   categories: { web: 'Web' },

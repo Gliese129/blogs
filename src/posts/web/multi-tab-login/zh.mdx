@@ -346,7 +346,7 @@ CSRF token 和 session 绑定。同一个浏览器里开几个标签，只要 se
   focus="38% 50%"
 >
 <Say who="dan">
-- 等等，我第一次碰到报错那回，可没开两个登录页
+- 等等，更早还有一次报错，那回我可没开两个登录页
 - 你的推理岂不是穿帮了？
 </Say>
 <Say who="sig">
@@ -390,7 +390,7 @@ CSRF token 和 session 绑定。同一个浏览器里开几个标签，只要 se
 - 答对了才准去吃晚饭
 </Say>
 <Say who="dan">
-- ……真拿你没办法
+- ……真拿西西没办法
 - Session 轮换了，旧页面里的 CSRF token 不匹配，所以被拒了
 - 以后只开一个登录页就是了，满意了吧？
 </Say>
@@ -549,7 +549,7 @@ Extic 把 401（码不对）和 422（页面过期）都显示成 `Login failed.
 - 页面已过期（CSRF token 不匹配、流程过期）：请从入口重新打开；
 - 已在其他标签登录：直接跳转，不需要提示。
 
-<Note>**不要这样修：**为了消除报错而关掉 session 轮换，或者让 CSRF token 不随 session 变化。这等于拆掉 session fixation 的防护，用安全换体验。</Note>
+<Note>**不要这样修：**为了消除报错而关掉 session 轮换，或者让 CSRF token 不随 session 变化。前者拆掉了 session fixation 的防护，后者削弱了 CSRF 防护，都是用安全换体验。</Note>
 
 <H2 id="app" icon="phone">App 里的多个 WebView，也是两个标签</H2>
 

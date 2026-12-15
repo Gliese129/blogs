@@ -1,0 +1,646 @@
+---
+title: ログインページを 2 つ開くと、正しい認証コードでも失敗する
+description: ワンタイムパスワードは合っているのに、画面には Login failed。学校サイトで起きたログイン失敗を手がかりに、複数タブでのログインがなぜぶつかり合うのか、サーバー側はどう直すべきかを整理します。
+date: 2026-12-13
+kicker: あるログイン失敗の振り返り
+lede: 学校のサイトにログインするとき、ワンタイムパスワードは合っているのに `Login failed.` と表示され、開き直すと今度は何事もなく入れました。通信を記録して調べたところ、原因は**同じブラウザのすべてのタブが 1 つのセッション Cookie を共有していること**でした。片方のタブでログインに成功するとセッション Cookie が新しくなり、もう片方のタブのページに入っていた CSRF トークンは無効になります。
+context: 東京科学大学の統合認証を例に
+minutes: 12
+thumb: ./img/tag.webp
+cover:
+  alt: 2 つのタブが 1 つのセッション Cookie を共有していることを示す図
+  tab1: タブ 1 · LMS
+  tab2: タブ 2 · 学校ポータル
+  prompt: ワンタイムパスワード
+  first: 先に送信：成功
+  second: 後から送信：Login failed.
+  ticket: 共有の Cookie
+toc:
+  - { id: what, label: 何が起きたか }
+  - { id: cookie, label: セッション Cookie }
+  - { id: rotate, label: ローテーションの理由 }
+  - { id: crash, label: どこでぶつかるか }
+  - { id: users, label: 起きたときの対処 }
+  - { id: cause, label: 原因の整理 }
+  - { id: others, label: ほかの例 }
+  - { id: fix, label: 正しい直し方 }
+  - { id: app, label: アプリの WebView }
+  - { id: refs, label: 用語と参考資料 }
+---
+
+import H2 from '../../../components/H2.astro';
+import Term from '../../../components/Term.astro';
+import Note from '../../../components/Note.astro';
+import Skit from '../../../components/Skit.astro';
+import Say from '../../../components/Say.astro';
+import Lanes from '../../../components/Lanes.astro';
+import Timeline from '../../../components/Timeline.astro';
+import Event from '../../../components/Event.astro';
+import Cards from '../../../components/Cards.astro';
+import Card from '../../../components/Card.astro';
+import IssueTicket from './parts/IssueTicket.astro';
+import ThreeTickets from './parts/ThreeTickets.astro';
+import SharedTicket from './parts/SharedTicket.astro';
+import SessionFixation from './parts/SessionFixation.astro';
+import StaleStamp from './parts/StaleStamp.astro';
+import OneDestination from './parts/OneDestination.astro';
+import what from './img/what.webp';
+import tag from './img/tag.webp';
+import snack from './img/snack.webp';
+import stamp from './img/stamp.webp';
+import codes from './img/codes.webp';
+import quiz from './img/quiz.webp';
+import hundred from './img/hundred.webp';
+import app from './img/app.webp';
+
+<H2 id="what" icon="chat">何が起きたか</H2>
+
+原因を突き止めるため、まっさらな Chrome のウィンドウで 2 回再現しました。1 回目はタブを 1 つだけ、2 回目は 2 つ開き、すべてのリクエストを記録しています。
+
+<Skit
+  img={what}
+  alt="パソコンの上に赤いバツ印が浮かんでいる。ダーニャは頬杖をつき、シグリカは身を乗り出して、倒れかけたペン立てを支えている。"
+  title="自習室のログイン失敗"
+  tease="ダーニャ「ワンタイムパスワード、一桁も間違えてないのに Login failed. ですって」"
+  focus="50% 50%"
+  scene="スタートーチ学園の自習室。モーニエ教授の課題の締め切りまで、あと 2 時間"
+>
+<Say who="dan">
+- んー……ワンタイムパスワード、一桁も間違えてないのに Login failed. ですって
+- モーニエ教授の実験レポートなんて出さなくていいって、学校のサーバーまで言ってくれてますねぇ
+</Say>
+<Say who="sig">
+- ちょっと待って、ニーヤちゃん、それを口実にサボっちゃだめ！
+- レポート、明日の朝イチでまとめるんだよ！
+- もしかしてさっき、LMS で課題を出そうとしながら、学校ポータルで時間割も見ようとしてた？
+</Say>
+<Say who="dan">
+- してましたよ
+- 学校の統合認証って、ウィンドウを 2 つ開いたくらいで怒るんですかぁ？
+- でも、さっき LMS を開き直したら、何も聞かれずにそのまま入れたんですよ
+</Say>
+<Say who="sig">
+- それ、絶対に偶然じゃないよ
+- きっと裏に決まったルールがあるの
+- まっさらな Chrome を開いて、リクエストを全部記録して見せてあげる！
+</Say>
+</Skit>
+
+タブが 1 つだけなら、LMS を開き、パスワードとワンタイムパスワードを入力してトップページに入るまで、11 件のリクエストはすべて正常でした。ところがタブを 2 つ開き、1 つ目は LMS から、2 つ目は学校ポータルから入ると、様子が変わります。
+
+<Timeline>
+<Event at="16:25:10 · タブ 1" icon="key">LMS から入り、パスワードを通過。ワンタイムパスワードの入力ページで止めておきます。</Event>
+<Event at="16:25:49 · タブ 2" icon="browser">学校ポータルを開きます。パスワードは聞かれず、いきなりワンタイムパスワードの入力ページに飛びました。</Event>
+<Event at="16:27:41 · タブ 1" icon="check" tone="good">ワンタイムパスワードを送信し、成功。**ただし、着いた先は LMS ではなく学校ポータルでした。**</Event>
+<Event at="16:30:09 · タブ 2" icon="x" tone="bad">新しく生成された正しいワンタイムパスワードを送信。サーバーは **HTTP 422** を返し、ページには `Login failed.` と表示されました。</Event>
+<Event at="16:32:44 · タブ 2" icon="refresh" tone="good">LMS をそのまま開き直すと、何も入力せずに入れました。</Event>
+</Timeline>
+
+不思議な点は 3 つあります。タブ 2 ではパスワードが省略され、タブ 1 は違う場所に着き、タブ 2 では正しいコードを入れたのにエラーになりました。これを読み解くには、まずセッション Cookie が何なのかを知っておく必要があります。
+
+<Skit
+  img={tag}
+  alt="シグリカが、セッション Cookie を表す紫色の番号札を掲げている。後ろの黒板では、2 つのブラウザウィンドウから伸びた矢印が同じ番号札を指している。"
+  title="3 つの謎、原因は 1 つ"
+  tease="ダーニャ「たった 5 分で、ずいぶん賑やかなお芝居ですねぇ」"
+  focus="24% 50%"
+>
+<Say who="dan">
+- パスワードは飛ばす、行き先は間違える、正しいコードでもエラーになる
+- たった 5 分で、ずいぶん賑やかなお芝居ですねぇ
+</Say>
+<Say who="sig">
+- 実はね、この 3 つ、原因は全部同じなの！
+- まずは、いちばん肝心なセッション Cookie から見ていこう
+</Say>
+</Skit>
+
+<H2 id="cookie" icon="ticket">セッションとセッション Cookie</H2>
+
+ブラウザとサイトのやり取り（1 回ごとの **HTTP リクエスト**）は、それぞれ独立しています。サイトの側は、直前にあなたが何をしたかを覚えていません。「パスワードはもう入力した」という事実を次につなげるために、サイトは次のようにします。
+
+- サーバー上に<Term aka="session">セッション</Term>を作り、その訪問者のログインがどこまで進んだかを記録します。
+- セッションの番号を<Term aka="session cookie">セッション Cookie</Term> に入れ、ブラウザに渡します。番号札のようなもので、番号をもとに対応するセッションを探せます。
+- 以後、ブラウザはそのサイトにアクセスするたびに、この Cookie を自動で付けます。
+
+<IssueTicket
+  labels={{
+    browser: 'ブラウザ',
+    server: 'サーバー',
+    record: 'セッション A ログイン開始',
+    ask: 'LMS を見たい',
+    issue: 'Set-Cookie [A]',
+    again: '再訪、Cookie [A]',
+  }}
+  captions={[
+    '初めてのアクセス。Cookie はまだない',
+    'リクエストを送る：LMS を見たい',
+    'セッションが作られ、Cookie A が返る',
+    'ブラウザが Cookie を保存する',
+    '次のアクセスでは Cookie A が自動で付く',
+    'サーバーが Cookie からセッションを探す',
+  ]}
+/>
+
+<Skit
+  img={snack}
+  alt="ダーニャがオレンジクッキーの箱を差し出しながら、自分はそっぽを向いている。シグリカは目を輝かせている。"
+  title="食べられない Cookie"
+  tease="ダーニャ「Cookie なのに食べられないなんて、看板に偽りありですねぇ」"
+  focus="42% 50%"
+  scene="休み時間"
+>
+<Say who="dan">
+- Cookie なのに食べられないなんて、看板に偽りありですねぇ
+- はい、こっちのオレンジクッキーをどうぞ
+- 勘違いしないでくださいね、通りがかりに買いすぎただけですから
+</Say>
+<Say who="sig">
+- わぁ、ニーヤちゃん大好き！
+</Say>
+<Say who="dan">
+- 食べるのに夢中で、食べられないほうの Cookie のこと、忘れてませんかぁ？
+</Say>
+<Say who="sig">
+- んぐっ、ちゃ、ちゃんと話すよ！
+- セッション Cookie は、自習室で荷物を預けるときの番号札みたいなものなの
+- ブラウザがリクエストのたびに見せて、サーバーが照らし合わせるんだよ
+</Say>
+</Skit>
+
+学校の統合認証システム Extic では、セッション Cookie の名前は `_exgen_idp_session` です。記録を見ると、1 回のログインの間に名前は変わらず、値だけが 3 段階で変わっていました。LMS を開いた直後が A、パスワードが通ると B、ワンタイムパスワードが通ると C です。
+
+<ThreeTickets
+  labels={{ start: 'ログイン開始', password: 'PW を送信', passwordOk: 'PW 通過', code: 'コードを送信', signedIn: 'ログイン済み' }}
+  captions={[
+    'LMS を開いて Cookie A を取得：ログイン開始',
+    'パスワードを送信……',
+    'パスワードが通り、Cookie は B に',
+    'ワンタイムパスワードを送信……',
+    'コードが通り、C に：ログイン済み',
+  ]}
+/>
+
+> Cookie はタブごとではなく、サイトごとに保存されます。同じブラウザで学校のタブを 10 個開いても、使われるセッション Cookie は 1 つだけです。それが変われば、すべてのタブで同時に変わります。
+
+<SharedTicket
+  labels={{ tab1: 'タブ 1', tab2: 'タブ 2', password: 'パスワード送信', code: 'コード送信', idle: '何もしていない' }}
+  captions={[
+    '2 つのタブが Cookie A を共有している',
+    'タブ 1 がパスワードを送信',
+    'Cookie は B に。タブ 2 も一緒に変わる',
+    'タブ 1 がワンタイムパスワードを送信',
+    'C に変わる。何もしていないタブ 2 も C に',
+  ]}
+/>
+
+<H2 id="rotate" icon="shield">なぜ段階ごとにセッションをローテーションするのか</H2>
+
+セッション Cookie の中身がただの番号なら、ずっと A のままでもよさそうに思えますが、そうはいきません。ログインの前後で番号が変わらないと、<Term aka="セッション固定攻撃">session fixation</Term> と呼ばれる攻撃が成り立ってしまいます。
+
+<SessionFixation
+  labels={{
+    server: 'サーバー',
+    attacker: '攻撃者',
+    you: 'あなた',
+    newRule: '対策あり',
+    recordX: 'セッション X ログイン済み',
+    recordY: 'セッション Y ログイン済み',
+    voidX: 'X は無効',
+    issue: 'Set-Cookie [X]',
+    plant: '[X] を仕込む',
+    login: '[X] でログイン',
+    enter: '[X] でアクセス',
+    renew: 'Set-Cookie [Y]',
+    refused: '[X] は無効',
+  }}
+  captions={[
+    'ログイン前後で Cookie が変わらないとする',
+    '攻撃者がページを開き、未ログインの X を取得',
+    '細工リンクなどで、あなたのブラウザに仕込む',
+    'あなたが X でログインし、X はログイン済みに',
+    '攻撃者も同じ X で、あなたになりすませる',
+    '対策：ログインに成功したら Cookie Y を発行',
+    '攻撃者の X はもう無効で、入れない',
+  ]}
+/>
+
+権限が上がるたびに新しいセッション Cookie を発行すれば、攻撃者の手元にある古い値は使えなくなります。これを <Term aka="セッションのローテーション">session rotation</Term> といい、OWASP のガイドでも明確に求められています。つまり、学校のシステムが A→B→C と切り替えているのは正しい動作であり、今回の問題を直すためにやめるべきものでもありません。
+
+Cookie とは別に、ページの中には目に見えない <Term>CSRF トークン</Term>も入っています。送信時に一緒に送られ、その送信が別のサイトに偽造されたものではなく、サイト自身のページから来たことを証明します。ページに押された偽造防止のスタンプだと考えるとわかりやすいでしょう。今回の記録でも、ワンタイムパスワードを送信するリクエストには `X-CSRF-Token` ヘッダーが付いていました。
+
+CSRF トークンはセッションに紐づいています。同じブラウザでタブをいくつ開いても、セッションがローテーションされないかぎり、どのページのトークンも有効です。また、いつも両方が確認されるわけではありません。ページを開くだけ（GET）ならセッション Cookie で足り、何かを送信・変更するとき（POST）に初めて CSRF トークンも確認されます。これはログイン後も同じです。
+
+<StaleStamp
+  labels={{
+    event: 'タブ 1 成功',
+    page: 'タブ 2 の認証ページ',
+    stamp: 'CSRF トークン',
+    void: '無効',
+    match: '一致',
+    mismatch: '不一致',
+    ticket: 'Cookie',
+  }}
+  captions={[
+    'ページの CSRF トークンは B に紐づいている',
+    'ここで、もう一方のタブがログインに成功',
+    'Cookie は C に変わり、トークンは B のまま',
+    'ここから送信しても、一致せず拒否される',
+  ]}
+/>
+
+<Skit
+  img={stamp}
+  alt="ダーニャが、セッション Cookie を表す番号札を指さしている。隣には CSRF トークンを表すスタンプがあり、どちらにも同じ模様が入っている。"
+  aside
+  title="CSRF トークンは余計？"
+  tease="ダーニャ「セッション Cookie があるのに CSRF トークンまでなんて、余計じゃないですかぁ？」"
+  focus="68% 50%"
+>
+<Say who="dan">
+- セッションのローテーションは攻撃を防ぐため、そこはまあ、納得してあげます
+- でも、セッション Cookie があるのに CSRF トークンまでなんて、余計じゃないですかぁ？
+</Say>
+<Say who="sig">
+- 余計じゃないよ、Cookie はブラウザが勝手に付けちゃうものなの
+- たとえば、ニーヤちゃんが怪しいサイトでうっかりボタンを押しちゃったとするでしょ
+- そのサイトがブラウザから学校へリクエストを送らせると、学校の Cookie も一緒に付いていっちゃうんだ
+- だから Cookie だけじゃ、学校のページで自分が押したのか、誰かがブラウザを利用したのか、サーバーにはわからないの
+</Say>
+<Say who="dan">
+- へぇ……トークンは学校のページの中にあって、ほかのサイトからは同一オリジンポリシーで読めない
+- だから、ちゃんとした証拠になるわけですね
+- でも、どうしてわざわざセッションに紐づけるんです？
+</Say>
+<Say who="sig">
+- 紐づけてあるから、「このページはこのセッションに渡したもの」って証明できるの
+- そうじゃないと、攻撃者が自分のページのトークンを使っても通れちゃうんだよ
+</Say>
+<Say who="dan">
+- じゃあ、タブを 10 個開いたら、トークンも 10 種類になるんですか？
+</Say>
+<Say who="sig">
+- ふつうは全部同じだよ、セッションがローテーションされなければ 10 個とも使えるの
+- 逆に、ローテーションされたら、それまでに開いたページはまとめて無効になっちゃう
+- 次の節で、さっそくそこにぶつかるよ
+</Say>
+</Skit>
+
+<H2 id="crash" icon="pulse">2 つのタブはどこでぶつかるのか</H2>
+
+次の図は、タブを 2 つ開いたときの実測の流れです。上から下へ進みます。中央と右の帯の色が、どこから食い違い始めるかに注目してください。
+
+<Lanes
+  caption="中央の帯が**セッション Cookie**、両側の帯がそれぞれのページに入っている **CSRF トークン**です。色が同じなら一致しています。"
+  heads={[['タブ 1', 'LMS から'], ['Cookie', 'ブラウザで共有'], ['タブ 2', 'ポータルから']]}
+  rows={[
+    { ticket: '>A', left: { time: '16:15:35', title: 'LMS へ', text: ['パスワード', '入力ページ'] } },
+    { ticket: 'A>B', leftStamp: '>B', left: { time: '16:25:10', title: 'パスワード', text: ['通過、', 'トークンは', '[B]'] } },
+    { ticket: 'B', leftStamp: 'B', rightStamp: '>B', right: { time: '16:25:49', title: 'ポータルへ', text: ['パスワード', 'は省略、', 'トークンは', '[B]'] } },
+    {
+      ticket: 'B>C',
+      leftStamp: 'B>',
+      rightStamp: 'B',
+      left: { time: '16:27:41', title: '認証コード', text: ['B = B、', '成功'], mark: 'ok' },
+      right: { text: ['何も', 'していない'] },
+    },
+    { ticket: 'C', rightStamp: 'B', note: 'Cookie は C、タブ 2 のトークンは B のまま' },
+    { ticket: 'C', rightStamp: 'B', right: { time: '16:30:09', title: '認証コード', text: ['B ≠ C、', '422 エラー'], mark: 'bad' } },
+    { ticket: 'C', rightStamp: 'B>', right: { time: '16:32:44', title: 'もう一度 LMS', text: ['C があり、', 'そのまま', '入れた'], mark: 'ok' } },
+  ]}
+/>
+
+**CSRF トークンはページに付いて回り、セッション Cookie はブラウザに付いて回ります。**タブ 2 のトークンはページを開いた時点で決まり、B に紐づいています。その後タブ 1 がログインに成功し、ブラウザ全体の Cookie は C に変わりました。ここでタブ 2 から送信すると、古いトークンと新しい Cookie の組み合わせになるため、認証コード自体がいくら正しくても通りません。
+
+図からは、残りの動きも読み取れます。タブ 2 でパスワードが省略されたのは、ポータルを開いた時点ですでに Cookie B が付いていて、パスワードは通過済みだとサーバーにわかったからです。エラーの後に LMS を開き直すとそのまま入れたのは、ページを開くだけならセッション Cookie しか見られず、ブラウザはとっくに C を持っていたからです。無効になったのは、画面に残っていた古いページだけでした。
+
+もしタブ 2 が先に送信していたら、同じ理屈で、失敗するのはタブ 1 のほうになるはずです。後から送信した側のトークンが、すでに無効になっているわけです。ただし、この順番は実際には試しておらず、推論にとどまります。
+
+### タブ 1 が違う場所に着いた理由
+
+こちらは CSRF トークンとは関係のない、別の問題です。「ログイン後にどこへ移動するか」はセッションの中に 1 つしか保存されておらず、後から開いたタブが、先のタブの書いた値を上書きしてしまいます。
+
+<OneDestination
+  labels={{
+    tab1: 'タブ 1',
+    tab2: 'タブ 2',
+    slot: 'セッション内の行き先',
+    lms: 'LMS',
+    portal: '学校ポータル',
+    want1: '希望：LMS',
+    want2: '希望：ポータル',
+    got: '結果：ポータル',
+    write: 'LMS と記録',
+    overwrite: 'ポータルに上書き',
+    send: 'ポータルへ転送',
+  }}
+  captions={[
+    'ログインを始める前、行き先は空のまま',
+    'タブ 1 が LMS から入り、LMS と記録',
+    'タブ 2 がポータルから入り、行き先を上書き',
+    'タブ 1 がログインすると、記録どおりに転送',
+  ]}
+/>
+
+<Skit
+  img={codes}
+  alt="電気スタンドの明かりの下で、シグリカが 2 つの記録を見比べている。片方は 401、もう片方は 422。"
+  aside
+  title="401 と 422 はどう違う？"
+  tease="ダーニャ「その推理、崩れちゃいませんかぁ？」"
+  focus="38% 50%"
+>
+<Say who="dan">
+- 待ってください、前にも同じエラーが出たんですけど、そのときはログインページを 2 つも開いてませんでしたよ
+- その推理、崩れちゃいませんかぁ？
+</Say>
+<Say who="sig">
+- く、崩れてないよ！
+- あのときサーバーが返したのは 401 で、今回の 422 とは別なの
+- どっちも同じ Login failed. って表示されるから、画面を見ただけじゃ区別できないんだ
+</Say>
+<Say who="dan">
+- その 401 は、何がいけなかったんです？
+</Say>
+<Say who="sig">
+- 401 は、認証コードそのものが受け付けられなかったってこと
+- よくあるのは、同じ 30 秒のコードを 2 回送っちゃった場合かな
+- 一度検証に通った TOTP はもう使えないって、RFC 6238 で決まってるの
+- あとは、スマホの時計がサーバーと大きくずれてる場合
+- あのときは記録を始めるのが遅かったから、当てずっぽうでは言えないけど
+- タブ 2 つで 422 になるのは、ちゃんと再現できたよ。わたしが言い切れるのはそこまで
+</Say>
+</Skit>
+
+<H2 id="users" icon="check">起きたときの対処</H2>
+
+<Cards>
+<Card icon="browser" title="学校のログインページは同時に 1 つだけ">LMS とポータルを両方使うときは、片方でログインを済ませてから、もう片方を開きます。</Card>
+<Card icon="refresh" title="エラーが出たら、入口から開き直す">元のページで何度も試さないでください。別のタブでログイン済みなら、そのまま入れます。まだコードを求められるなら、次の新しいコードを待って送信します。</Card>
+<Card icon="cookie" title="Cookie の削除も認証アプリの再登録も不要">今回の再現では、どちらも必要ありませんでした。</Card>
+<Card icon="check" tone="good" title="違うページに着いても問題ない">「ログイン後の行き先」が別のタブに書き換えられただけで、アカウントに異常はありません。目的のサイトを自分で開けば大丈夫です。</Card>
+</Cards>
+
+<Skit
+  img={quiz}
+  alt="パソコンの横に緑色のチェックマークが光っている。シグリカは腰に手を当てて笑い、ダーニャはうつむいて自分の袖口をつまんでいる。"
+  title="抜き打ちミニテスト"
+  tease="シグリカ「さっき、コードは合ってたのにエラーになったのはどうして？」"
+  focus="62% 50%"
+  scene="モーニエ教授の実験レポートが、ようやくアップロードできた"
+>
+<Say who="sig">
+- レポート、提出できた！
+- じゃあここで、ニーヤちゃんに問題です
+- さっき、コードは合ってたのにエラーになったのはどうして？
+- 正解するまで、晩ごはんはおあずけだよ
+</Say>
+<Say who="dan">
+- ……シーちゃんにはかないませんねぇ
+- セッションがローテーションされて、古いページの CSRF トークンと合わなくなったから、拒否されたんです
+- これからはログインページを 1 つしか開きません、これで満足ですかぁ？
+</Say>
+<Say who="sig">
+- 満点！
+- 面倒だって言いながら、ほんとはいちばん真剣に聞いてくれてるんだよね
+</Say>
+</Skit>
+
+---
+
+<H2 id="cause" icon="layers">原因の整理：3 つの条件が重なった</H2>
+
+どこか 1 行のコードが間違っていたわけではありません。それぞれには理由のある 3 つの設計が重なって起きたものです。
+
+<Cards min={190}>
+<Card icon="alert" tone="bad" title="ログインの進み具合を 1 つしか持たない" badge="問題はここ">「どこまで進んだか」も「ログイン後にどこへ移動するか」も、ブラウザに 1 つしかないセッションに載っていて、どのログインの試行なのかを区別しません。</Card>
+<Card icon="shield" tone="good" title="権限が上がるとセッションをローテーションする" badge="残すべき">A→B→C の切り替えは session fixation を防ぎます。それに伴い、古い CSRF トークンは無効になります。</Card>
+<Card icon="browser" tone="good" title="タブどうしで Cookie を共有する" badge="変えられない">ブラウザの基本的な動作で、サイト側からは変えられません。</Card>
+</Cards>
+
+後の 2 つは、一方がセキュリティ上の要件、もう一方がプラットフォームの前提です。手を入れられるのは 1 つ目だけ、つまり「1 回のログイン試行」の状態を「1 つのブラウザ」の状態から切り離すことです。
+
+422 の直接の原因については、どこまで言えるかをはっきりさせておきます。記録から確認できるのは、タブ 2 が B の状態でページを開き、C を付けて送信し、`X-CSRF-Token` も付いていて、422 が返ったことです。これは「CSRF トークンとセッションの不一致」という説明と完全に合います。ただ、サーバー内部で CSRF の検証に失敗したのか、それとも「このセッションはもうワンタイムパスワードを待つ状態ではない」と判断されたのかは、サーバー側のログがないと区別できません。直し方を考えるうえでは、どちらの場合も対応は同じです。
+
+<H2 id="others" icon="globe">ほかでも起きる、エラーの見え方が違うだけ</H2>
+
+多くのフレームワークは、ログイン時にセッションや CSRF トークンを入れ替えます。標準の動作として入れ替えるものもあれば、公式ガイドで入れ替えるよう求めているものもあります。そのため、別のタブでログインすると、古いタブからの送信は失敗します。
+
+| フレームワーク | 古いタブはどうなるか |
+| --- | --- |
+| [Laravel][laravel-guard] | 12.x ではログイン時にセッションと CSRF トークンがどちらも新しくなり、古いフォームは 419 Page Expired になる |
+| [Ruby on Rails][rails-guide] | セキュリティガイドが、ログイン時に `reset_session` を呼ぶよう求めている。そのとおりにすると、古いフォームは `InvalidAuthenticityToken` を起こし、標準では 422 が返る |
+| [Django][django] | ログインのたびに CSRF トークンが変わり、古いフォームは 403 になる。別のタブでログインすると起きることが、ドキュメントに明記されている |
+| [Spring Security][spring-csrf] | ログインに成功すると CSRF トークンが変わり、古いフォームは 403 になる |
+| [Spring の OAuth ログイン][spring-oauth] | 標準では、セッションに認可リクエストを 1 つしか保存しない。2 つのタブで続けてログインを始めると、先に始めたほうが戻ってきたときに `state` が一致しない |
+
+上の 4 行は、どれも「古いページが無効になる」例です。最後の行は種類が違い、1 つしか保存しないために、後のものが先のものを上書きします。Extic は両方に当てはまるので、エラーも出れば、違うページにも着くわけです。
+
+複数タブにきちんと対応している例もあります。Keycloak は、1 つのブラウザの認証セッションを[タブごとの子セッションに分けて][keycloak-root]います。ログインページの URL には `tab_id` パラメーターが付き、進み具合も移動先もタブごとに保存されます。子セッションの数には上限があり、[標準では 300 個][keycloak-limit]です。
+
+<Skit
+  img={hundred}
+  alt="ダーニャがキーを 1 つ叩くと、ブラウザのウィンドウがパソコンからはるか遠くまでずらりと並んだ。シグリカは、セッション Cookie を表す番号札の束を抱えて呆然としている。"
+  aside
+  title="タブを 100 個開いたら？"
+  tease="ダーニャ「一気に 100 個開いたら、サーバーは私のために 100 個分も保存するんですかぁ？」"
+  focus="58% 50%"
+>
+<Say who="dan">
+- タブごとに、進み具合を別々に保存するんですよね
+- じゃあ、ログインページを一気に 100 個開いたら、サーバーは私のために 100 個分も保存するんですかぁ？
+</Say>
+<Say who="sig">
+- ニーヤちゃんなら、そこを突いてくると思った！
+- 1 つのフローで覚えるのは数項目だけだから、負担はほんの少しなの
+- あとは制限を 2 つ足せば十分だよ
+- 1 つのセッションで持てる数に上限を決めて、超えたらいちばん古いものから捨てる
+- それと、どれも数分で自動的に期限切れにするの
+</Say>
+<Say who="dan">
+- いっそ保存なんてやめて、行き先も進み具合も URL に入れて持ち歩いたほうが楽じゃないですか？
+</Say>
+<Say who="sig">
+- 行き先をリクエストに持たせるのは大丈夫だよ、SAML の RelayState や OAuth の state がまさにそれなの
+- ただ、オープンリダイレクトにならないように、署名で改ざんを防がないとだめ
+- 今のブラウザに紐づけるのも忘れずにね
+- でも「パスワード通過済み」みたいな安全に関わる状態は、URL を絶対に信じちゃだめ
+- そこはサーバーが自分で覚えておかないといけないんだ
+</Say>
+</Skit>
+
+<H2 id="fix" icon="wrench">正しい直し方</H2>
+
+以下の 4 つは、効果の大きい順に並べています。最初の 3 つまで対応すると、同じように 2 つのタブで操作しても、流れはこう変わります。
+
+<Lanes
+  caption="操作は先ほどと同じです。この図は**設計のイメージ**で、実測の記録ではありません。"
+  heads={[['タブ 1', 'LMS から'], ['Cookie', 'ブラウザで共有'], ['タブ 2', 'ポータルから']]}
+  rows={[
+    { ticket: 'A>B', leftStamp: '>B', left: { title: 'パスワード', text: ['LMS 行きと', '個別に記録'] } },
+    { ticket: 'B', leftStamp: 'B', rightStamp: '>B', right: { title: 'ポータルへ', text: ['ポータル', '行きと', '個別に記録'] } },
+    {
+      ticket: 'B>C',
+      leftStamp: 'B>',
+      rightStamp: 'B>',
+      left: { title: '認証コード', text: ['成功、', 'LMS へ'], mark: 'ok' },
+      right: { title: '通知を受信', text: ['ログイン', '済みなので', 'ポータルへ'], mark: 'ok', arrow: 'out' },
+    },
+    { ticket: 'C', note: '保険：タブ 2 に通知が届かず、古いページから送信したとき' },
+    { ticket: 'C', rightStamp: 'B>', right: { title: '認証コード', text: ['ログイン', '済みなので', 'ポータルへ'], mark: 'ok' } },
+  ]}
+/>
+
+### ログインの試行ごとに状態を分けて保存する
+
+セッションの下に複数の <Term aka="ログインフロー">login flow</Term> を持たせ、フローごとに ID、行き先、進み具合を記録します。フロー ID はページの隠しフィールドか URL に入れておき、送信時に返してもらいます。
+
+```js title="サーバー側のデータ構造（イメージ）"
+session = {
+  authenticated: false,          // ブラウザ単位：ログイン済みかどうか
+  user: null,
+  flows: {                       // ログインの試行ごとに 1 つ
+    "f_7d2a": { target: "https://lms.example/home", step: "otp", exp: 1765610000 },
+    "f_91c0": { target: "https://portal.example/",  step: "otp", exp: 1765610040 }
+  }
+}
+```
+
+「パスワード通過済み」のような認証の進み具合は、これまでどおりブラウザ単位で構いません。2 つのタブで共有しても問題ないからです。一方、**行き先は必ずフローごとに保存します**。
+
+### ログイン済みなら、古いページからの送信も通す
+
+ワンタイムパスワードの送信を受け取ったとき、セッションがすでに「ログイン済み」なら、別のタブが先にログインを終えたということです。エラーを返す必要も、このコードを検証する必要もありません。そのフローの行き先へそのまま移動させます。
+
+```js title="ワンタイムパスワードの送信を処理する（イメージ）"
+// POST /auth/second_factor   { flow, otp, csrf }
+
+const s = sessions.get(req.cookies.sid)
+const f = s?.flows[flow]
+if (!f) return redirect(START_URL)            // フローの期限切れ：エラーにせず最初から
+
+if (s.authenticated)                           // 別のタブがログインを終えている
+  return redirect(f.target)                    // 移動するだけで、状態は何も変えない
+
+if (!csrfMatches(csrf, s)) return fail(422, "ページの有効期限が切れました。開き直してください")
+if (!verifyTotp(s.user, otp))  return fail(401, "認証コードが正しくないか、すでに使われています")
+
+rotateSession(s)                               // ローテーションは続ける。セキュリティ要件は変わらない
+s.authenticated = true
+delete s.flows[flow]
+return redirect(f.target)
+```
+
+「ログイン済みなら通す」を CSRF の検証より前に置いているのは、通すといっても移動させるだけで、状態は何も変わらないからです。リクエストを偽造しても、得られるものはありません。実際に状態を変える送信は、これまでどおり先に CSRF の検証を通ります。
+
+### 1 つのタブのログイン成功を、ほかのタブに知らせて自動で進める
+
+同一オリジンのタブどうしは、ブラウザの `BroadcastChannel` でメッセージを送り合えます。ログインに成功したページが一斉に知らせ、ログインページで止まっているほかのタブは、それを受け取ってそれぞれの行き先へ移動します。利用者がタブを切り替えたときにはもう目的のページが表示されているので、古いページにコードを入力することもなくなります。
+
+```js title="ログインページのスクリプト（イメージ）"
+// どのログインページでも待ち受ける
+const ch = new BroadcastChannel("login")
+ch.onmessage = (e) => {
+  if (e.data === "signed-in") location.assign(CONTINUE_URL)  // このフローの続きの URL
+}
+
+// ログイン成功後、移動する前に一度だけ知らせる
+new BroadcastChannel("login").postMessage("signed-in")
+```
+
+ログインページはどれも ID プロバイダーのドメインにあるので、同一オリジンの条件をちょうど満たします。ただし、これは使い勝手をよくするためのもので、正しさを保証するのは前の 2 つです。スクリプトが動かなかったり、タブがブラウザに凍結されていたりしたときは、2 つ目の対応が受け止めます。
+
+### 失敗の種類をはっきり伝える
+
+Extic は、401（コードが違う）も 422（ページの期限切れ）も `Login failed.` と表示します。利用者は入力を間違えたと思って打ち直し、認証アプリの再登録までしてしまうかもしれませんが、本当に必要なのはページを開き直すことです。少なくとも次の 3 つは分けるべきです。
+
+- 認証コードが正しくない、またはすでに使われている：次のコードを待ってもらいます。
+- ページの期限切れ（CSRF トークンの不一致、フローの期限切れ）：入口から開き直してもらいます。
+- 別のタブでログイン済み：そのまま移動させます。メッセージは要りません。
+
+<Note>**こう直してはいけません：**エラーをなくすために、セッションのローテーションをやめたり、セッションが変わっても CSRF トークンが変わらないようにしたりすることです。前者は session fixation への防御を外し、後者は CSRF への防御を弱めます。どちらも、安全性と引き換えに使い勝手を得ることになります。</Note>
+
+<H2 id="app" icon="phone">アプリの中の複数の WebView も、2 つのタブと同じ</H2>
+
+この記事を書いたきっかけは、私たちが開発している学校生活向けのアプリにも同じ構造があったことです。LMS と学校ポータルは 2 つの常駐する WebView で、システムの Cookie ストアを共有しています。iOS の `WKWebsiteDataStore.default()`、Android の `CookieManager`、Windows で同じ WebView2 プロファイルを使う場合は、いずれもアプリ全体で 1 つの Cookie を共有します。学校のサーバーから見れば、同じブラウザの 2 つのタブと変わりません。
+
+アプリには、ブラウザにはないリスクがもう 1 つあります。ログイン状態を保存して次の起動時に書き戻すなど、アプリ自身も Cookie を読み書きすることです。しかも **A、B、C の 3 段階で Cookie の名前はまったく同じ**、どれも `_exgen_idp_session` です。利用者がワンタイムパスワードの入力ページにいる間にアプリが Cookie を保存すると、保存されるのは B です。それを後で書き戻せば、有効な C を途中の状態で上書きしてしまうおそれがあります。
+
+私たちは次のルールを決めています。
+
+- **Cookie を取り出すのは、ログイン後の業務ページに着いてからにする。**Cookie の名前ではなく、ログイン処理のパス（`/auth/session…` や `/assertions` など）をすでに離れているかどうかで判断します。
+- **同じアカウントのログインは 1 つずつ行う。**一方の WebView がログインしている間、もう一方は C が発行されるのを待ち、その C で自分のページを直接開きます。
+- **一方の WebView がログインに成功したら、ログインページで止まっているもう一方を、本来の行き先の URL で読み込み直す。**先ほどの「ほかのタブを自動で進める」を自前で実装した形です。
+
+<Skit
+  img={app}
+  alt="夕暮れの長い廊下で、ダーニャがスマートフォンを掲げている。画面には 2 つのウィンドウが映り、シグリカが説明している。"
+  aside
+  title="いっそ WebView を分けちゃう？"
+  tease="ダーニャ「WebView ごとに Cookie の箱を分けてしまえば、気が楽じゃないですかぁ？」"
+  focus="58% 50%"
+>
+<Say who="dan">
+- 共有するから、こんなに簡単にぶつかるんですよね
+- WebView ごとに Cookie の箱を分けてしまえば、気が楽じゃないですかぁ？
+</Say>
+<Say who="sig">
+- それはだめだよ！
+- 完全に分けちゃうと、LMS で課題を出すのにパスワードとコードを入れて、ポータルで成績を見るのにまた全部入れ直しなの
+- ニーヤちゃん、真っ先に面倒くさがってアプリを消しちゃうでしょ
+</Say>
+<Say who="dan">
+- ふふっ、私のこと、よくわかってますねぇ
+- ブラウザのシークレットウィンドウみたいに、きれいはきれいでも、何もかも最初からになるわけですね
+- つまり共有そのものは欲しい機能で、ログイン中の数十秒だけ、ぶつからないようにすればいい、と
+</Say>
+<Say who="sig">
+- そのとおり！
+- ログイン途中の数十秒だけ、1 つずつ順番に進めればいいの
+- そうすれば「一度ログインすればどこでも使える」も「ぶつからない」も、両方手に入るんだよ
+</Say>
+</Skit>
+
+<H2 id="refs" icon="book">用語</H2>
+
+| 用語 | 日本語 | ひとことで言うと |
+| --- | --- | --- |
+| session | セッション | サーバーに保存されるログイン状態。その訪問者がどこまで進んだかを記録する |
+| session cookie | セッション Cookie | ブラウザに保存されるセッションの番号。リクエストのたびに自動で付く |
+| CSRF token | CSRF トークン（クロスサイトリクエストフォージェリ対策トークン） | ページに書き込まれ、セッションに紐づいたランダムな値。送信がサイト自身のページから来たことを証明する |
+| session fixation | セッション固定攻撃 | 攻撃者があらかじめ取得したセッションで、被害者をログインさせる攻撃 |
+| session rotation | セッションのローテーション | 権限が上がるときに新しいセッション番号を発行すること。session fixation を防ぐ |
+| TOTP | 時間ベースのワンタイムパスワード | 認証アプリが 30 秒ごとに生成する数字のコード |
+| identity provider (IdP) | ID プロバイダー | 統合認証を担うシステム。ここでは Extic |
+| login flow | ログインフロー | 1 回ごとのログインの試行。それぞれ行き先と進み具合を持つ |
+
+### 参考資料
+
+- [OWASP Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#renew-the-session-id-after-any-privilege-level-change)：権限が変わったら、セッション ID を必ず更新する
+- [OWASP CSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
+- [RFC 6238 §5.2](https://www.rfc-editor.org/rfc/rfc6238.html#section-5.2)：TOTP の検証に成功したら、同じコードを再び受け付けてはならない
+- [RFC 6749 §10.12](https://www.rfc-editor.org/rfc/rfc6749.html#section-10.12)：OAuth の `state` パラメーター
+- [MDN: BroadcastChannel](https://developer.mozilla.org/ja/docs/Web/API/BroadcastChannel)
+- [Laravel SessionGuard][laravel-guard]：ログイン時にセッションとトークンを再生成する
+- [Laravel の例外処理](https://github.com/laravel/framework/blob/12.x/src/Illuminate/Foundation/Exceptions/Handler.php)：CSRF の不一致は 419 になる
+- [Rails セキュリティガイド][rails-guide]：ログイン時の `reset_session`
+- [Rails 8.1 の例外とステータスコード](https://github.com/rails/rails/blob/8-1-stable/actionpack/lib/action_dispatch/middleware/exception_wrapper.rb)：`InvalidAuthenticityToken` は 422 になる
+- [Django の CSRF ドキュメント][django]：ログイン後に CSRF の検証に失敗する理由
+- [Spring Security の CSRF ドキュメント][spring-csrf]：ログインに成功すると古いトークンを消す
+- [Spring Security の認可リクエストの保存][spring-oauth]：セッションごとに 1 つだけ保存する
+- [Keycloak RootAuthenticationSessionModel][keycloak-root]：1 つのブラウザセッションが複数のタブに対応する
+- [Keycloak の認証セッション数の上限][keycloak-limit]：標準で 300
+
+以上のリンクは 2026 年 12 月 15 日に確認しました。
+
+### 今回のテストについて
+
+テストは 2026 年 12 月 13 日（日本時間）に行いました。毎回まっさらな Chromium のブラウザコンテキストから始め、リクエスト数は、比較用のタブ 1 つの場合が 11 件、タブ 2 つの場合が 23 件です。文中の A、B、C は、同じテストの中で値が同じであることを示す記号にすぎず、実際の Cookie、CSRF トークン、アカウント情報は本文に一切載せていません。サーバー内部の動作はリクエストとレスポンスからの推測で、サーバー側のログによる裏付けはありません。
+
+[laravel-guard]: https://github.com/laravel/framework/blob/12.x/src/Illuminate/Auth/SessionGuard.php
+[rails-guide]: https://guides.rubyonrails.org/security.html#session-fixation-countermeasures
+[django]: https://docs.djangoproject.com/ja/stable/ref/csrf/#why-might-a-user-encounter-a-csrf-validation-failure-after-logging-in
+[spring-csrf]: https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html
+[spring-oauth]: https://github.com/spring-projects/spring-security/blob/main/oauth2/oauth2-client/src/main/java/org/springframework/security/oauth2/client/web/HttpSessionOAuth2AuthorizationRequestRepository.java
+[keycloak-root]: https://github.com/keycloak/keycloak/blob/main/server-spi/src/main/java/org/keycloak/sessions/RootAuthenticationSessionModel.java
+[keycloak-limit]: https://github.com/keycloak/keycloak/blob/main/model/infinispan/src/main/java/org/keycloak/models/sessions/infinispan/InfinispanAuthenticationSessionProviderFactory.java

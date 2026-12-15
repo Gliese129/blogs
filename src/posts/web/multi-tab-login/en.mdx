@@ -1,0 +1,640 @@
+---
+title: With two login tabs open, even the right code can fail
+description: The one-time password was correct, yet the page said Login failed. Starting from one failed school login, this post looks at why login tabs get in each other’s way and how to fix it on the server.
+date: 2026-12-13
+kicker: Post-mortem of a failed login
+lede: "I was logging in to a school website with a correct one-time password, and the page said `Login failed.` When I reopened the site, it let me straight in. The captured requests showed why: **all the tabs in a browser share one session cookie**. When one tab finishes logging in, the session cookie is replaced, and the CSRF token in the other tab’s page stops working."
+context: Seen on Science Tokyo’s single sign-on
+minutes: 12
+thumb: ./img/tag.webp
+cover:
+  alt: Two browser tabs sharing one session cookie
+  tab1: Tab 1 · LMS
+  tab2: Tab 2 · School portal
+  prompt: One-time password
+  first: "First: logged in"
+  second: "Second: Login failed."
+  ticket: Shared cookie
+toc:
+  - { id: what, label: What happened }
+  - { id: cookie, label: Session cookies }
+  - { id: rotate, label: Why sessions rotate }
+  - { id: crash, label: Where the tabs collide }
+  - { id: users, label: What you can do }
+  - { id: cause, label: The cause }
+  - { id: others, label: Other frameworks }
+  - { id: fix, label: How to fix it }
+  - { id: app, label: WebViews in an app }
+  - { id: refs, label: Terms and references }
+---
+
+import H2 from '../../../components/H2.astro';
+import Term from '../../../components/Term.astro';
+import Note from '../../../components/Note.astro';
+import Skit from '../../../components/Skit.astro';
+import Say from '../../../components/Say.astro';
+import Lanes from '../../../components/Lanes.astro';
+import Timeline from '../../../components/Timeline.astro';
+import Event from '../../../components/Event.astro';
+import Cards from '../../../components/Cards.astro';
+import Card from '../../../components/Card.astro';
+import IssueTicket from './parts/IssueTicket.astro';
+import ThreeTickets from './parts/ThreeTickets.astro';
+import SharedTicket from './parts/SharedTicket.astro';
+import SessionFixation from './parts/SessionFixation.astro';
+import StaleStamp from './parts/StaleStamp.astro';
+import OneDestination from './parts/OneDestination.astro';
+import what from './img/what.webp';
+import tag from './img/tag.webp';
+import snack from './img/snack.webp';
+import stamp from './img/stamp.webp';
+import codes from './img/codes.webp';
+import quiz from './img/quiz.webp';
+import hundred from './img/hundred.webp';
+import app from './img/app.webp';
+
+<H2 id="what" icon="chat">What happened</H2>
+
+To find the cause, I went through the login twice in a fresh Chrome window, once with a single tab and once with two, and recorded every request.
+
+<Skit
+  img={what}
+  alt="A red cross glows above the computer. Denia rests her chin in her hand while Sigrika leans across and steadies a pen holder that is about to tip over."
+  title="Login failed in the study hall"
+  tease="Denia: “Every digit of that code was right, and it still says Login failed.”"
+  focus="50% 50%"
+  scene="Startorch Academy study hall, two hours before Professor Mornye’s deadline"
+>
+<Say who="dan">
+- Mmm… every digit of that code was right, and it still says Login failed.
+- Looks like even the school server doesn’t want me handing in Professor Mornye’s lab report
+</Say>
+<Say who="sig">
+- Wait, Nia, that is not a sign from the universe to give up!
+- The reports get collected first thing tomorrow!
+- Did you have the LMS open to hand it in, and then go to the school portal to check your schedule?
+</Say>
+<Say who="dan">
+- Sure I did
+- What, the school’s single sign-on gets jealous if I open a second window?
+- Funny thing, though. I just reopened the LMS and it let me right in, no questions asked
+</Say>
+<Say who="sig">
+- That can’t be a coincidence, there has to be a rule behind it
+- Let me open a brand-new Chrome and capture every single request for you!
+</Say>
+</Skit>
+
+With one tab, everything worked: I opened the LMS, entered the password, entered the one-time password and landed on the home page. All 11 requests were normal. With two tabs, the first starting from the LMS and the second from the school portal, it went differently:
+
+<Timeline>
+<Event at="16:25:10 · Tab 1" icon="key">Starts from the LMS. The password is accepted, and the tab waits on the one-time password page.</Event>
+<Event at="16:25:49 · Tab 2" icon="browser">Opens the school portal. It goes straight to the one-time password page without asking for a password.</Event>
+<Event at="16:27:41 · Tab 1" icon="check" tone="good">Submits a one-time password and succeeds. **But it gets sent to the school portal, not the LMS.**</Event>
+<Event at="16:30:09 · Tab 2" icon="x" tone="bad">Submits a new, correct one-time password. The server returns **HTTP 422** and the page shows `Login failed.`</Event>
+<Event at="16:32:44 · Tab 2" icon="refresh" tone="good">Opens the LMS again and gets in without entering anything.</Event>
+</Timeline>
+
+Three things are odd here: tab 2 skipped the password, tab 1 went to the wrong place, and tab 2 got an error for a correct code. To make sense of them, we first need to know what a session cookie is.
+
+<Skit
+  img={tag}
+  alt="Sigrika holds up a purple claim tag that stands for the session cookie. On the blackboard behind her, arrows from two browser windows point to the same tag."
+  title="Three mysteries, one culprit"
+  tease="Denia: “Five minutes, and this system managed a whole three-act play”"
+  focus="24% 50%"
+>
+<Say who="dan">
+- It skips the password, goes to the wrong page, then rejects a correct code
+- Five minutes, and this system managed a whole three-act play
+</Say>
+<Say who="sig">
+- And all three acts have the same culprit!
+- Let’s start with the star of the show, the session cookie
+</Say>
+</Skit>
+
+<H2 id="cookie" icon="ticket">Sessions and session cookies</H2>
+
+Each exchange between a browser and a website (an **HTTP request**) stands on its own. The site itself has no memory of what you did a second ago. To carry “I already entered my password” from one request to the next, this is what happens:
+
+- The site creates a <Term>session</Term> on the server, which records how far through the login this visitor is.
+- It puts the session’s ID in a <Term>session cookie</Term> and sends that to the browser. Think of the cookie as a claim tag: the number on it leads back to the right session.
+- From then on, the browser attaches the cookie automatically every time it visits the site.
+
+<IssueTicket
+  labels={{
+    browser: 'Browser',
+    server: 'Server',
+    record: 'Session A: login started',
+    ask: 'Show me the LMS',
+    issue: 'Set-Cookie [A]',
+    again: 'Cookie [A] again',
+  }}
+  captions={[
+    'On the first visit, the browser has no cookie',
+    'It sends a request: show me the LMS',
+    'The server creates a session and sends back cookie A',
+    'The browser stores the cookie',
+    'On the next visit, cookie A goes along automatically',
+    'The cookie leads the server to the session',
+  ]}
+/>
+
+<Skit
+  img={snack}
+  alt="Denia pushes over a box of orange cookies while looking the other way. Sigrika’s eyes light up."
+  title="The cookie you can’t eat"
+  tease="Denia: “They call it a cookie and you can’t even eat it? That’s false advertising”"
+  focus="42% 50%"
+  scene="Between classes"
+>
+<Say who="dan">
+- They call it a cookie and you can’t even eat it? That’s false advertising
+- Here, have a box of the real kind, orange flavored
+- Don’t read anything into it, I just happened to buy too many
+</Say>
+<Say who="sig">
+- Nia, you’re the best!
+</Say>
+<Say who="dan">
+- Well, you’ve finished that cookie. Planning to finish explaining the other one?
+</Say>
+<Say who="sig">
+- Ahem! O-Of course I am!
+- A session cookie is like the claim tag you get for checking your bag at the study hall
+- The browser shows it with every request, and the server checks it
+</Say>
+</Skit>
+
+The school’s single sign-on system, Extic, names its session cookie `_exgen_idp_session`. In the captured requests, the name stays the same throughout a login, but the cookie takes three values in turn: A when the LMS is first opened, B once the password is accepted, and C once the one-time password is accepted.
+
+<ThreeTickets
+  labels={{ start: 'Login started', password: 'Submit', passwordOk: 'Password OK', code: 'Submit', signedIn: 'Logged in' }}
+  captions={[
+    'Open the LMS and get cookie A: login started',
+    'Submit the password…',
+    'Password accepted, and the cookie changes to B',
+    'Submit the one-time password…',
+    'Code accepted, and the cookie changes to C: logged in',
+  ]}
+/>
+
+> Cookies are stored per site, not per tab. If you open ten school tabs in one browser, they all use the same session cookie, and when it changes, it changes for all of them at once.
+
+<SharedTicket
+  labels={{ tab1: 'Tab 1', tab2: 'Tab 2', password: 'Enter password', code: 'Enter code', idle: 'I did nothing' }}
+  captions={[
+    'Two tabs share cookie A',
+    'Tab 1 submits the password',
+    'The cookie changes to B, for tab 2 as well',
+    'Tab 1 submits the one-time password',
+    'The cookie is now C, even for tab 2, which did nothing',
+  ]}
+/>
+
+<H2 id="rotate" icon="shield">Why the session rotates at every step</H2>
+
+If a session cookie only holds an ID, why not keep using A? Because an ID that stays the same before and after login allows an attack called <Term>session fixation</Term>:
+
+<SessionFixation
+  labels={{
+    server: 'Server',
+    attacker: 'Attacker',
+    you: 'Your browser',
+    newRule: 'Rotation on',
+    recordX: 'Session X: logged in',
+    recordY: 'Session Y: logged in',
+    voidX: 'X is void',
+    issue: 'Set-Cookie [X]',
+    plant: 'plant [X]',
+    login: 'log in with [X]',
+    enter: 'visit with [X]',
+    renew: 'Set-Cookie [Y]',
+    refused: '[X] is rejected',
+  }}
+  captions={[
+    'Suppose the session cookie stays the same after login',
+    'An attacker opens the login page and gets cookie X',
+    'They plant X in your browser, say with a crafted link',
+    'You log in as usual with X, so session X is logged in',
+    'The attacker has X too, and gets in as you',
+    'Now rotate on login: success issues a new cookie, Y',
+    'X is now void, so the attacker can’t get in',
+  ]}
+/>
+
+If the site issues a new session cookie every time a visitor gains privileges, the attacker’s old value becomes useless. This is called <Term>session rotation</Term>, and OWASP’s guidance explicitly requires it. The school system is right to go from A to B to C, and a fix for this problem should not take that away.
+
+Besides the cookie, the page carries an invisible <Term>CSRF token</Term>. It is sent along with a submission to prove that the submission came from the site’s own page and was not forged by another site. Think of it as a tamper-proof stamp on the page. In the capture, every request that submits a one-time password carries an `X-CSRF-Token` header.
+
+The CSRF token is bound to the session. You can open several tabs in one browser, and as long as the session has not rotated, the token in each page is valid. What gets checked depends on the request. For simply opening a page (GET), the session cookie is enough. Submitting or changing something (POST) also gets the CSRF token checked, and that is still true after you have logged in.
+
+<StaleStamp
+  labels={{
+    event: 'Tab 1 logs in',
+    page: 'Tab 2’s code page',
+    stamp: 'CSRF token',
+    void: 'VOID',
+    match: 'match',
+    mismatch: 'mismatch',
+    ticket: 'Session cookie',
+  }}
+  captions={[
+    'The CSRF token in the code page is bound to cookie B',
+    'Then the other tab logs in',
+    'The cookie changes to C, but the page’s token is for B',
+    'If this page submits now, it is rejected as a mismatch',
+  ]}
+/>
+
+<Skit
+  img={stamp}
+  alt="Denia points at the claim tag that stands for the session cookie. Beside it is the stamp that stands for the CSRF token, with the same design on both."
+  aside
+  title="Isn’t the CSRF token redundant?"
+  tease="Denia: “If we already have a session cookie, isn’t a CSRF token just extra busywork?”"
+  focus="68% 50%"
+>
+<Say who="dan">
+- Rotating the session keeps attackers out. Fine, I’ll allow it
+- But if we already have a session cookie, isn’t a CSRF token just extra busywork?
+</Say>
+<Say who="sig">
+- It is not! Browsers attach cookies all by themselves
+- Say you click the wrong button on some shady site, Nia, and it makes your browser send a request to the school
+- Your school cookie goes along with that one too
+- From the cookie alone, the server can’t tell whether you clicked something on the school’s page or someone is borrowing your browser
+</Say>
+<Say who="dan">
+- Oh… so the token hides in the school’s page, and the same-origin policy stops other sites from reading it. Now that’s proof
+- Then why does it have to be tied to the session?
+</Say>
+<Say who="sig">
+- Because that proves this page was issued to this session
+- Otherwise an attacker could take the token from their own page and slip right through
+</Say>
+<Say who="dan">
+- So if I open ten tabs, I get ten different tokens?
+</Say>
+<Say who="sig">
+- Usually they all get the same one, and it works in all ten until the session rotates
+- But once it does rotate, every page you already had open goes stale together
+- Which is exactly what we’re about to run into
+</Say>
+</Skit>
+
+<H2 id="crash" icon="pulse">Where the two tabs collide</H2>
+
+This is the two-tab run as recorded, from top to bottom. Watch the middle and right-hand bands, and look for the step where their colors stop matching.
+
+<Lanes
+  caption="The middle band is the **session cookie**. The outer bands are the **CSRF token** in each page. They match only when the colors are the same."
+  heads={[['Tab 1', 'via LMS'], ['Cookie', 'browser-wide'], ['Tab 2', 'via portal']]}
+  rows={[
+    { ticket: '>A', left: { time: '16:15:35', title: 'Open LMS', text: 'password page' } },
+    { ticket: 'A>B', leftStamp: '>B', left: { time: '16:25:10', title: 'Enter password', text: 'token bound to [B]' } },
+    { ticket: 'B', leftStamp: 'B', rightStamp: '>B', right: { time: '16:25:49', title: 'Open portal', text: 'skips password, token bound to [B]' } },
+    {
+      ticket: 'B>C',
+      leftStamp: 'B>',
+      rightStamp: 'B',
+      left: { time: '16:27:41', title: 'Enter code', text: 'B = B, success', mark: 'ok' },
+      right: { text: 'does nothing' },
+    },
+    { ticket: 'C', rightStamp: 'B', note: 'The cookie is now C, but tab 2’s token is still for B' },
+    { ticket: 'C', rightStamp: 'B', right: { time: '16:30:09', title: 'Enter code', text: 'B ≠ C, error 422', mark: 'bad' } },
+    { ticket: 'C', rightStamp: 'B>', right: { time: '16:32:44', title: 'Reopen LMS', text: 'has C, gets in', mark: 'ok' } },
+  ]}
+/>
+
+**The CSRF token belongs to the page. The session cookie belongs to the browser.** Tab 2’s token was set when its page opened, and it was bound to B. When tab 1 logged in, the cookie changed to C for the whole browser. When tab 2 then submitted, it sent an old token with a new cookie, and a correct code could not make up for that.
+
+The diagram also explains two other things. Tab 2 skipped the password because it already had cookie B when it opened the portal, so the server knew the password had been entered. Reopening the LMS after the error worked because opening a page only checks the session cookie, and by then the browser already had C. The only thing that had expired was the old page on the screen.
+
+If tab 2 had submitted first, the same rules say that tab 1 would have failed instead: whichever tab submits second has a token that is already void. I have not tested that order. It is an inference.
+
+### Why tab 1 ended up in the wrong place
+
+This is a separate problem and has nothing to do with the CSRF token. The session has only one place to record where to go after login, so a tab opened later overwrites what the earlier one wrote.
+
+<OneDestination
+  labels={{
+    tab1: 'Tab 1',
+    tab2: 'Tab 2',
+    slot: 'Session’s redirect target',
+    lms: 'LMS',
+    portal: 'Portal',
+    want1: 'Wants the LMS',
+    want2: 'Wants the portal',
+    got: 'Got the portal',
+    write: 'write LMS',
+    overwrite: 'change to portal',
+    send: 'send to portal',
+  }}
+  captions={[
+    'Before any login starts, the redirect target is empty',
+    'Tab 1 comes from the LMS and writes LMS',
+    'Tab 2 comes from the portal and changes it to Portal',
+    'Tab 1 logs in, and the server follows what is recorded',
+  ]}
+/>
+
+<Skit
+  img={codes}
+  alt="By the light of a desk lamp, Sigrika compares two records, one showing 401 and the other 422."
+  aside
+  title="401 or 422?"
+  tease="Denia: “Doesn’t that blow a hole in your theory?”"
+  focus="38% 50%"
+>
+<Say who="dan">
+- Hold on, I got that same error once before, and I didn’t have two login pages open then
+- Doesn’t that blow a hole in your theory?
+</Say>
+<Say who="sig">
+- I-It does not!
+- That time the server answered 401, not 422 like today
+- The page just says Login failed. for both, so you can’t tell them apart on screen
+</Say>
+<Say who="dan">
+- And what’s 401’s problem?
+</Say>
+<Say who="sig">
+- A 401 means the server didn’t accept the code itself
+- A common reason is sending the same 30-second code twice, because RFC 6238 says a TOTP can’t be used again once it’s been verified
+- Or your phone’s clock could be too far off from the server’s
+- That capture started too late, so I’m not going to guess
+- All I’ll say for sure is that two tabs can collide and give you a 422, because I’ve reproduced that one
+</Say>
+</Skit>
+
+<H2 id="users" icon="check">What to do if it happens to you</H2>
+
+<Cards>
+<Card icon="browser" title="Keep only one school login page open at a time">If you need both the LMS and the portal, finish logging in to one before you open the other.</Card>
+<Card icon="refresh" title="If you get an error, start again from the beginning">Don’t keep retrying on the same page; open the site again. If another tab has already logged in, you will go straight in. If you are still asked for a code, wait for the next new one before you submit.</Card>
+<Card icon="cookie" title="No need to clear cookies or set up your authenticator again">Neither was necessary in this reproduction.</Card>
+<Card icon="check" tone="good" title="Landing on the wrong page is fine">Another tab changed where you go after login, and that is all. Your account is fine. Just open the site you wanted.</Card>
+</Cards>
+
+<Skit
+  img={quiz}
+  alt="A green check mark glows beside the computer. Sigrika laughs with her hands on her hips, and Denia looks down, pinching the cuff of her sleeve."
+  title="Pop quiz"
+  tease="Sigrika: “Your code was right, so why did you get an error?”"
+  focus="62% 50%"
+  scene="Professor Mornye’s lab report is finally uploaded"
+>
+<Say who="sig">
+- Report submitted!
+- Okay, Nia, pop quiz!
+- Your code was right, so why did you get an error?
+- No dinner until you get this one!
+</Say>
+<Say who="dan">
+- …What am I going to do with you, Siggy
+- The session rotated, the CSRF token in my old page didn’t match anymore, so I got turned away
+- One login page at a time from now on. Happy?
+</Say>
+<Say who="sig">
+- Full marks!
+- I knew it! You complain the whole way through, but you’re always the one listening hardest
+</Say>
+</Skit>
+
+---
+
+<H2 id="cause" icon="layers">The cause: three conditions at once</H2>
+
+This did not come from one bad line of code. It is what you get when three designs, each reasonable on its own, are stacked together:
+
+<Cards min={190}>
+<Card icon="alert" tone="bad" title="Only one copy of the login progress" badge="The problem is here">Both “which step are we on” and “where to go after login” hang off the browser’s only session, with no record of which login attempt they belong to.</Card>
+<Card icon="shield" tone="good" title="Gaining privileges rotates the session" badge="Should stay">A→B→C prevents session fixation, and the old CSRF token is voided along with the old session.</Card>
+<Card icon="browser" tone="good" title="Tabs share cookies" badge="Can’t be changed">This is basic browser behavior. A website cannot change it.</Card>
+</Cards>
+
+Of the last two, one is a security requirement and the other is a fact of the platform. That leaves the first: the state of one login attempt needs to be separated from the state of one browser.
+
+There is a limit to what I can say about the direct cause of the 422. The capture shows tab 2 opening its page with B, submitting with C and an `X-CSRF-Token`, and getting a 422 back, which is fully consistent with a CSRF token that does not match the session. Inside the server, though, it could have been a failed CSRF check, or it could have been that the session was no longer waiting for a one-time password. Without server logs, I cannot tell which. The fix handles both cases the same way.
+
+<H2 id="others" icon="globe">Other systems do this too, with different errors</H2>
+
+Many frameworks replace the session or the CSRF token at login, some by default and some because the official guide calls for it. After you log in from another tab, submitting from the old one fails:
+
+| Framework | What happens in the old tab |
+| --- | --- |
+| [Laravel][laravel-guard] | 12.x renews the session and the CSRF token together at login, and the old form shows 419 Page Expired |
+| [Ruby on Rails][rails-guide] | The security guide calls for `reset_session` at login. If you do that, the old form raises `InvalidAuthenticityToken`, which returns 422 by default |
+| [Django][django] | Every login changes the CSRF token, and the old form gets a 403. The docs say outright that logging in from another tab leads to this |
+| [Spring Security][spring-csrf] | A successful login replaces the CSRF token, and the old form gets a 403 |
+| [Spring’s OAuth login][spring-oauth] | By default, the session stores only one authorization request. If two tabs start logging in one after the other, the `state` does not match when the first one comes back |
+
+In the first four rows, the old page goes stale. The last row is a different kind of failure: only one copy is stored, and the later one replaces the earlier one. Extic has both, which is why it can show an error and can also send you to the wrong page.
+
+Some systems are designed for multiple tabs. Keycloak [splits a browser’s authentication session into sub-sessions, one per tab][keycloak-root]. The login page URL carries a `tab_id` parameter, and each tab keeps its own progress and redirect address. Keycloak also limits the number of sub-sessions, [to 300 by default][keycloak-limit].
+
+<Skit
+  img={hundred}
+  alt="Denia taps a key, and browser windows stretch from the computer into the distance. Sigrika stares, holding a stack of claim tags that stand for session cookies."
+  aside
+  title="What if I open a hundred tabs?"
+  tease="Denia: “So if I open a hundred login pages, the server has to keep a hundred copies just for me?”"
+  focus="58% 50%"
+>
+<Say who="dan">
+- Every tab gets its own saved progress?
+- So if I open a hundred login pages, the server has to keep a hundred copies just for me?
+</Say>
+<Say who="sig">
+- I knew you’d pick on that, Nia
+- Each one is only a few fields, so it’s cheap, and two limits take care of the rest
+- A session keeps only so many, and the oldest gets pushed out when there are too many
+- And each one expires by itself after a few minutes
+</Say>
+<Say who="dan">
+- Then why store anything? Stuff the destination and the progress into the URL and let it carry them around
+</Say>
+<Say who="sig">
+- The destination can travel with the request, and that’s what SAML’s RelayState and OAuth’s state do
+- But it has to be signed against tampering, or you get an open redirect, and it has to be tied to the current browser
+- And for security state like “password accepted,” never, ever trust the URL! The server has to remember that itself
+</Say>
+</Skit>
+
+<H2 id="fix" icon="wrench">How to fix it</H2>
+
+These four changes are listed in order of payoff. With the first three in place, the same two-tab sequence would look like this:
+
+<Lanes
+  caption="The same steps as before. This is a **design sketch**, not a recording."
+  heads={[['Tab 1', 'via LMS'], ['Cookie', 'browser-wide'], ['Tab 2', 'via portal']]}
+  rows={[
+    { ticket: 'A>B', leftStamp: '>B', left: { title: 'Enter password', text: 'own target: LMS' } },
+    { ticket: 'B', leftStamp: 'B', rightStamp: '>B', right: { title: 'Open portal', text: 'own target: portal' } },
+    {
+      ticket: 'B>C',
+      leftStamp: 'B>',
+      rightStamp: 'B>',
+      left: { title: 'Enter code', text: 'success, on to LMS', mark: 'ok' },
+      right: { title: 'Gets notified', text: 'logged in, on to portal', mark: 'ok', arrow: 'out' },
+    },
+    { ticket: 'C', note: 'Fallback: tab 2 never got the message' },
+    { ticket: 'C', rightStamp: 'B>', right: { title: 'Submit old page', text: 'logged in, on to portal', mark: 'ok' } },
+  ]}
+/>
+
+### Store state separately for each login attempt
+
+Let a session hold several <Term>login flows</Term>, each with its own ID, destination and progress. The flow ID goes in a hidden field on the page or in the URL, and comes back with the submission.
+
+```js title="Server-side data structure (sketch)"
+session = {
+  authenticated: false,          // per browser: logged in or not
+  user: null,
+  flows: {                       // one entry per login attempt
+    "f_7d2a": { target: "https://lms.example/home", step: "otp", exp: 1765610000 },
+    "f_91c0": { target: "https://portal.example/",  step: "otp", exp: 1765610040 }
+  }
+}
+```
+
+Authentication progress such as “password accepted” can stay at the browser level, and it does no harm for two tabs to share it. But **the destination must be stored per flow**.
+
+### Let old pages through once the user is logged in
+
+If the session is already logged in when the server receives a one-time password, another tab got there first. The server does not need to return an error, and it does not need to check the code either. It can send the user straight to this flow’s destination:
+
+```js title="Handling a one-time password submission (sketch)"
+// POST /auth/second_factor   { flow, otp, csrf }
+
+const s = sessions.get(req.cookies.sid)
+const f = s?.flows[flow]
+if (!f) return redirect(START_URL)            // flow expired: start over, don't show an error
+
+if (s.authenticated)                           // another tab has already logged in
+  return redirect(f.target)                    // just a redirect, changes no state
+
+if (!csrfMatches(csrf, s)) return fail(422, "This page has expired. Please open it again.")
+if (!verifyTotp(s.user, otp))  return fail(401, "That code is wrong or has already been used.")
+
+rotateSession(s)                               // still rotate: the security requirement stands
+s.authenticated = true
+delete s.flows[flow]
+return redirect(f.target)
+```
+
+The check for an existing login comes before the CSRF check because all it does is redirect. It changes no state, so a forged request gains nothing from it. Submissions that do change state still have to pass the CSRF check first.
+
+### When one tab logs in, tell the others to continue
+
+Tabs on the same origin can send each other messages through the browser’s `BroadcastChannel`. The page that logs in successfully broadcasts a message, and each tab still on a login page responds by going to its own destination. When the user switches to one of those tabs, the page they wanted is already there, and they never type a code into a stale page.
+
+```js title="Script on the login page (sketch)"
+// Every login page listens
+const ch = new BroadcastChannel("login")
+ch.onmessage = (e) => {
+  if (e.data === "signed-in") location.assign(CONTINUE_URL)  // where this flow continues
+}
+
+// After a successful login, broadcast once before leaving the page
+new BroadcastChannel("login").postMessage("signed-in")
+```
+
+The login pages are all on the identity provider’s domain, so they meet the same-origin requirement. This change makes the experience smoother, but correctness comes from the first two. If the script does not run, or the browser has frozen the tab, the second change is the fallback.
+
+### Tell users which failure they hit
+
+Extic shows `Login failed.` for both a 401 (wrong code) and a 422 (expired page). Users assume they mistyped, so they enter the code again or even set up their authenticator again, when what they need to do is reopen the page. There should be at least three separate cases:
+
+- The code is wrong or has already been used: ask the user to wait for the next code.
+- The page has expired (the CSRF token does not match, or the flow has expired): ask the user to start again from the beginning.
+- The user has already logged in from another tab: redirect them, with no message.
+
+<Note>**How not to fix this:** don’t turn off session rotation to make the error go away, and don’t let the CSRF token stay the same when the session changes. The first removes the protection against session fixation and the second weakens the protection against CSRF. Both trade security for convenience.</Note>
+
+<H2 id="app" icon="phone">Two WebViews in an app are two tabs as well</H2>
+
+What prompted this post is that the campus app we are building has the same structure. The LMS and the school portal are two long-lived WebViews that share the system’s cookie store. With `WKWebsiteDataStore.default()` on iOS, `CookieManager` on Android, or a single WebView2 profile on Windows, the whole app shares one set of cookies. To the school’s servers, that looks like two tabs in the same browser.
+
+An app also has a risk that a browser does not: it reads and writes cookies itself, for example to save the login state and write it back at the next launch. And **the cookie has exactly the same name at stages A, B and C**, `_exgen_idp_session`. If the app saves its cookies while the user is on the one-time password page, it saves B. Writing that back later may replace a valid C with a half-finished login.
+
+Our rules are:
+
+- **Collect cookies only after reaching a real page beyond the login.** We decide this by whether the page has left the login flow’s paths (such as `/auth/session…` and `/assertions`), not by the cookie’s name.
+- **Logins for the same account run one at a time.** While one WebView is logging in, the other waits for it to get C, then opens its own page directly with C.
+- **After one WebView logs in, reload the other one to its original destination if it is still on a login page.** This is our own version of telling the other tabs to continue.
+
+<Skit
+  img={app}
+  alt="In a long corridor at dusk, Denia holds up a phone with two windows on its screen while Sigrika explains."
+  aside
+  title="Why not just separate the WebViews?"
+  tease="Denia: “If sharing starts this many fights, why not give each WebView its own cookie jar?”"
+  focus="58% 50%"
+>
+<Say who="dan">
+- If sharing starts this many fights, why not give each WebView its own cookie jar?
+- No sharing, no squabbling
+</Say>
+<Say who="sig">
+- We can’t do that!
+- You’d enter your password and a code to hand in homework on the LMS, then do it all over again to check your grades on the portal
+- And you’d be the first one to get fed up and delete the app, Nia
+</Say>
+<Say who="dan">
+- You know me so well
+- So it’d be like a private window: nice and clean, but you start from scratch every time
+- Then sharing is the whole point, and we just have to prevent a pileup in the half minute or so it takes to log in
+</Say>
+<Say who="sig">
+- Exactly!
+- Make the logins take turns for that half minute
+- Then you log in once, it works everywhere, and nobody crashes into anybody!
+</Say>
+</Skit>
+
+<H2 id="refs" icon="book">Terms</H2>
+
+| Term | In one sentence |
+| --- | --- |
+| session | The login state kept on the server, recording how far this visitor has gotten |
+| session cookie | The session’s ID, stored in the browser and attached to every request automatically |
+| CSRF token | A random value written into the page and bound to the session, proving that a submission came from the site’s own page |
+| session fixation | An attack that gets the victim to log in with a session the attacker obtained beforehand |
+| session rotation | Issuing a new session ID when privileges increase, to prevent session fixation |
+| TOTP (time-based one-time password) | A numeric code that an authenticator app generates every 30 seconds |
+| identity provider (IdP) | The system in charge of single sign-on, which here is Extic |
+| login flow | One particular login attempt, with its own redirect target and progress |
+
+### References
+
+- [OWASP Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#renew-the-session-id-after-any-privilege-level-change): the session ID must be renewed after any privilege change
+- [OWASP CSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
+- [RFC 6238 §5.2](https://www.rfc-editor.org/rfc/rfc6238.html#section-5.2): once a TOTP has been verified, the same code must not be accepted again
+- [RFC 6749 §10.12](https://www.rfc-editor.org/rfc/rfc6749.html#section-10.12): the OAuth `state` parameter
+- [MDN: BroadcastChannel](https://developer.mozilla.org/docs/Web/API/BroadcastChannel)
+- [Laravel SessionGuard][laravel-guard]: regenerates the session and the token at login
+- [Laravel exception handler](https://github.com/laravel/framework/blob/12.x/src/Illuminate/Foundation/Exceptions/Handler.php): a CSRF mismatch maps to 419
+- [Rails security guide][rails-guide]: `reset_session` at login
+- [Rails 8.1 exception status codes](https://github.com/rails/rails/blob/8-1-stable/actionpack/lib/action_dispatch/middleware/exception_wrapper.rb): `InvalidAuthenticityToken` maps to 422
+- [Django CSRF docs][django]: why a CSRF failure can follow a login
+- [Spring Security CSRF docs][spring-csrf]: the old token is cleared after a successful login
+- [Spring Security’s authorization request storage][spring-oauth]: only one per session
+- [Keycloak RootAuthenticationSessionModel][keycloak-root]: one browser session maps to several tabs
+- [Keycloak authentication session limit][keycloak-limit]: 300 by default
+
+Links checked on December 15, 2026.
+
+### About this test
+
+I ran the test on December 13, 2026, and times are in Japan time. Every run started from a fresh Chromium browser context. The single-tab control made 11 requests and the two-tab test made 23. In this post, A, B and C only stand for values that were the same within one test run. No real cookies, CSRF tokens or account details appear here. What I say about the inside of the server is inferred from requests and responses, with no server logs to back it up.
+
+[laravel-guard]: https://github.com/laravel/framework/blob/12.x/src/Illuminate/Auth/SessionGuard.php
+[rails-guide]: https://guides.rubyonrails.org/security.html#session-fixation-countermeasures
+[django]: https://docs.djangoproject.com/en/stable/ref/csrf/#why-might-a-user-encounter-a-csrf-validation-failure-after-logging-in
+[spring-csrf]: https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html
+[spring-oauth]: https://github.com/spring-projects/spring-security/blob/main/oauth2/oauth2-client/src/main/java/org/springframework/security/oauth2/client/web/HttpSessionOAuth2AuthorizationRequestRepository.java
+[keycloak-root]: https://github.com/keycloak/keycloak/blob/main/server-spi/src/main/java/org/keycloak/sessions/RootAuthenticationSessionModel.java
+[keycloak-limit]: https://github.com/keycloak/keycloak/blob/main/model/infinispan/src/main/java/org/keycloak/models/sessions/infinispan/InfinispanAuthenticationSessionProviderFactory.java

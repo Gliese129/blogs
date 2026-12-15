@@ -3,6 +3,7 @@ import type { Dict } from './index';
 const en: Dict = {
   htmlLang: 'en',
   langName: 'English',
+  siteName: 'Gliese129’s Blog',
   tagline: 'Problems I ran into while building things, and how I worked them out.',
   allPosts: 'All posts',
   categories: { web: 'Web' },
