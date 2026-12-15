@@ -1,0 +1,32 @@
+---
+/**
+ * A small looping animation. The slot is a scene; step n adds the classes
+ * p1…pn to it, and the scene's own CSS says what each step looks like. A step
+ * can also light up an arrow between two elements of the scene.
+ */
+import '../styles/stepper.css';
+import { rich } from '../lib/rich';
+import type { Step } from '../lib/stepper';
+
+interface Props {
+  /** Class of the scene, m-<name>. */
+  name: string;
+  steps: Step[];
+  /** Selectors joined by an arrow. */
+  pairs?: [string, string][];
+}
+
+const { name, steps, pairs } = Astro.props;
+const data = { pairs, steps: steps.map((s) => ({ ...s, label: s.label && rich(s.label) })) };
+---
+
+<figure class="mini" data-stepper={JSON.stringify(data)}>
+  <div class:list={['mstage', `m-${name}`]}><slot /></div>
+  <figcaption class="mcap">{steps[0].caption}</figcaption>
+  <div class="mdots">{steps.map(() => <i />)}</div>
+</figure>
+
+<script>
+  import { startSteppers } from '../lib/stepper';
+  startSteppers();
+</script>

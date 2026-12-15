@@ -1,0 +1,13 @@
+---
+import Icon from './Icon.astro';
+import type { IconName } from '../lib/icons';
+
+interface Props {
+  id: string;
+  icon: IconName;
+}
+
+const { id, icon } = Astro.props;
+---
+
+<h2 id={id}><span class="h2i"><Icon name={icon} /></span><slot /></h2>

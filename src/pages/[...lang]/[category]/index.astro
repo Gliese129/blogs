@@ -1,0 +1,29 @@
+---
+import Base from '../../../layouts/Base.astro';
+import PostList from '../../../components/PostList.astro';
+import { langFromParam, langParam, langs, localePath, t } from '../../../i18n';
+import { allPosts } from '../../../lib/posts';
+
+export async function getStaticPaths() {
+  const categories = [...new Set((await allPosts()).map((p) => p.category))];
+  return langs.flatMap((l) => categories.map((category) => ({ params: { lang: langParam(l), category } })));
+}
+
+const lang = langFromParam(Astro.params.lang);
+const { category } = Astro.params;
+const d = t(lang);
+const all = await allPosts();
+const categories = [...new Set(all.map((p) => p.category))];
+const name = d.categories[category] ?? category;
+---
+
+<Base lang={lang} page={category} title={name} description={d.tagline}>
+  <main class="home pad">
+    <h1>{name}</h1>
+    <nav class="cats">
+      <a href={localePath(lang)}>{d.allPosts}</a>
+      {categories.map((c) => <a href={localePath(lang, c)} aria-current={c === category ? 'page' : undefined}>{d.categories[c] ?? c}</a>)}
+    </nav>
+    <PostList lang={lang} posts={all.filter((p) => p.category === category)} />
+  </main>
+</Base>

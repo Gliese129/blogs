@@ -1,0 +1,121 @@
+---
+/**
+ * Two tabs and the ticket they share, top to bottom in time. The bands are
+ * coloured by letter, so a stamp that no longer matches the ticket shows up as
+ * two colours side by side.
+ *
+ * Bands are written "B" (unchanged), "A>B" (changes in this row), ">B"
+ * (starts here) or "B>" (ends here). Text takes the markup in lib/rich.ts; an
+ * array of strings marks where a line may break.
+ */
+import Icon from './Icon.astro';
+import '../styles/lanes.css';
+import { rich } from '../lib/rich';
+
+interface Side {
+  time?: string;
+  title?: string;
+  text: string | string[];
+  mark?: 'ok' | 'bad';
+  /** 'in' points at the ticket (default), 'out' points away from it. */
+  arrow?: 'in' | 'out';
+}
+interface Row {
+  ticket: string;
+  leftStamp?: string;
+  rightStamp?: string;
+  left?: Side;
+  right?: Side;
+  /** A line across all lanes instead of left/right. */
+  note?: string;
+}
+interface Props {
+  caption: string;
+  /** [name, small text] for the left tab, the ticket and the right tab. */
+  heads: [[string, string], [string, string], [string, string]];
+  rows: Row[];
+}
+
+const { caption, heads, rows } = Astro.props;
+const colour = { A: 'var(--ta)', B: 'var(--tb)', C: 'var(--tc)' } as Record<string, string>;
+const ends = (band = '') => (band.includes('>') ? band.split('>') : [band, band]);
+const band = (b?: string) => {
+  const [from, to] = ends(b);
+  return `--a:${colour[from] ?? 'transparent'};--b:${colour[to] ?? 'transparent'}`;
+};
+const text = (s: string | string[]) => [s].flat().map((x) => `<span>${rich(x)}</span>`).join('');
+const sides = [
+  { side: 'left', stamp: 'leftStamp' },
+  { side: 'right', stamp: 'rightStamp' },
+] as const;
+---
+
+<figure class="lanes">
+  <figcaption set:html={rich(caption)} />
+  <div class="row lh">
+    <div class="h1"><Icon name="browser" /> {heads[0][0]}<small>{heads[0][1]}</small></div>
+    <div class="hc"><Icon name="ticket" /> {heads[1][0]}<small>{heads[1][1]}</small></div>
+    <div class="h2"><Icon name="browser" /> {heads[2][0]}<small>{heads[2][1]}</small></div>
+  </div>
+  {
+    rows.map((row) => {
+      if (row.note)
+        return (
+          <div class="gapn">
+            <div class="rb k1" style={band(row.leftStamp)} />
+            <div class="rt" style={band(row.ticket)} />
+            <div class="rb k2" style={band(row.rightStamp)} />
+            <p set:html={rich(row.note)} />
+          </div>
+        );
+      const [before, now] = ends(row.ticket);
+      const [left, right] = sides.map(({ side, stamp }) => {
+        const s = row[side];
+        const toRight = (side === 'left') === (s?.arrow !== 'out');
+        return {
+          card: { class: ['cd', side, s?.mark, { idle: s && !s.title }], s },
+          arrow: s?.title && { class: ['ar', toRight ? 'r' : 'l', s.mark], mark: s.mark },
+          stamp: band(row[stamp]),
+        };
+      });
+      return (
+        <div class:list={['row', { new: before !== now }]}>
+          <div class:list={left.card.class}>
+            {left.card.s?.time && <time>{left.card.s.time}</time>}
+            {left.card.s?.title && <strong>{left.card.s.title}</strong>}
+            {left.card.s && <div class="tx" set:html={text(left.card.s.text)} />}
+          </div>
+          <div class="rb" style={left.stamp} />
+          <div class:list={left.arrow ? left.arrow.class : []}>{left.arrow && left.arrow.mark && <Icon name={left.arrow.mark === 'ok' ? 'check' : 'x'} />}</div>
+          <div class="rt" style={band(row.ticket)}><b>{now}</b></div>
+          <div class:list={right.arrow ? right.arrow.class : []}>{right.arrow && right.arrow.mark && <Icon name={right.arrow.mark === 'ok' ? 'check' : 'x'} />}</div>
+          <div class="rb" style={right.stamp} />
+          <div class:list={right.card.class}>
+            {right.card.s?.time && <time>{right.card.s.time}</time>}
+            {right.card.s?.title && <strong>{right.card.s.title}</strong>}
+            {right.card.s && <div class="tx" set:html={text(right.card.s.text)} />}
+          </div>
+        </div>
+      );
+    })
+  }
+</figure>
+
+<script>
+  // Rows light up once as they scroll into view. Without JS they are all lit.
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (e.isIntersecting || e.boundingClientRect.top < 0) {
+          e.target.classList.remove('wait');
+          io.unobserve(e.target);
+        }
+      }
+    },
+    { rootMargin: '0px 0px -22% 0px', threshold: 0.5 },
+  );
+  for (const row of document.querySelectorAll('.lanes .row:not(.lh)')) {
+    row.classList.add('wait');
+    io.observe(row);
+  }
+</script>

@@ -1,0 +1,10 @@
+---
+/** A grid of <Card>; `min` is the narrowest a card may get before wrapping. */
+interface Props {
+  min?: number;
+}
+
+const { min = 260 } = Astro.props;
+---
+
+<div class="cards" style={`--min:${min}px`}><slot /></div>

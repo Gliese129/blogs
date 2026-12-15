@@ -1,0 +1,14 @@
+---
+import Icon from './Icon.astro';
+import type { IconName } from '../lib/icons';
+
+interface Props {
+  at: string;
+  icon: IconName;
+  tone?: 'good' | 'bad';
+}
+
+const { at, icon, tone } = Astro.props;
+---
+
+<li class={tone}><i class="tli"><Icon name={icon} /></i><span class="t">{at}</span><slot /></li>

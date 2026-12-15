@@ -1,0 +1,30 @@
+---
+/** The server opens a record, hands out a ticket, and knows it again next time. */
+import Icon from '../../../../components/Icon.astro';
+import Stepper from '../../../../components/Stepper.astro';
+import { strict } from '../../../../lib/strict';
+import './scenes.css';
+
+interface Props {
+  labels: Record<'browser' | 'server' | 'record' | 'ask' | 'issue' | 'again', string>;
+  captions: [string, string, string, string, string, string];
+}
+
+const { l, c } = strict(Astro.props, 6, Astro.url);
+---
+
+<Stepper
+  name="issue"
+  pairs={[['.br', '.sv']]}
+  steps={[
+    { caption: c[0] },
+    { caption: c[1], link: ['.br', '.sv'], label: l.ask },
+    { caption: c[2], link: ['.sv', '.br'], label: l.issue },
+    { caption: c[3] },
+    { caption: c[4], link: ['.br', '.sv'], label: l.again },
+    { caption: c[5] },
+  ]}
+>
+  <div class="node br"><Icon name="browser" large /><b>{l.browser}</b><span class="slot"><span class="tag tA">A</span></span></div>
+  <div class="node sv"><Icon name="server" large /><b>{l.server}</b><span class="rec">{l.record}</span></div>
+</Stepper>

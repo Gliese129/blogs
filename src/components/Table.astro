@@ -1,0 +1,11 @@
+---
+// On phones each row becomes a block, so every cell carries its column name.
+const html = await Astro.slots.render('default');
+const heads = [...html.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map((m) => m[1].replace(/<[^>]+>/g, '').replace(/"/g, '&quot;').trim());
+const labelled = html.replace(/<tr>[\s\S]*?<\/tr>/g, (row) => {
+  let i = 0;
+  return row.replace(/<td/g, () => `<td data-l="${heads[i++] ?? ''}"`);
+});
+---
+
+<div class="scroll"><table class="stack" set:html={labelled} /></div>

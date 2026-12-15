@@ -1,0 +1,26 @@
+---
+import { render } from 'astro:content';
+import Post from '../../../layouts/Post.astro';
+import CodeBlock from '../../../components/CodeBlock.astro';
+import Table from '../../../components/Table.astro';
+import { langParam, langs } from '../../../i18n';
+import { allPosts } from '../../../lib/posts';
+
+export async function getStaticPaths() {
+  return (await allPosts()).flatMap(({ category, slug, versions }) => {
+    const available = langs.filter((l) => versions[l]);
+    return available.map((lang) => ({
+      params: { lang: langParam(lang), category, slug },
+      props: { lang, available, entry: versions[lang]! },
+    }));
+  });
+}
+
+const { category, slug } = Astro.params;
+const { lang, available, entry } = Astro.props;
+const { Content } = await render(entry);
+---
+
+<Post lang={lang} category={category} slug={slug} available={available} data={entry.data}>
+  <Content components={{ pre: CodeBlock, table: Table }} />
+</Post>

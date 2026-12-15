@@ -1,0 +1,12 @@
+---
+import { icons, type IconName } from '../lib/icons';
+
+interface Props {
+  name: IconName;
+  large?: boolean;
+}
+
+const { name, large } = Astro.props;
+---
+
+<svg class:list={['ic', { lg: large }]} viewBox="0 0 24 24" aria-hidden="true" set:html={icons[name]} />

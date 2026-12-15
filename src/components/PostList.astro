@@ -1,0 +1,37 @@
+---
+import { Image } from 'astro:assets';
+import { localePath, t, type Lang } from '../i18n';
+import { inLang, type Post } from '../lib/posts';
+
+interface Props {
+  lang: Lang;
+  posts: Post[];
+}
+
+const { lang, posts } = Astro.props;
+const d = t(lang);
+const date = new Intl.DateTimeFormat(d.htmlLang, { dateStyle: 'long', timeZone: 'UTC' });
+---
+
+<ul class="posts">
+  {
+    posts.map((post) => {
+      const { lang: l, entry } = inLang(post, lang);
+      return (
+        <li>
+          <a href={localePath(l, post.path)} lang={t(l).htmlLang}>
+            <Image src={entry.data.thumb} alt="" widths={[400, 800]} sizes="(max-width: 700px) 92vw, 380px" />
+            <div>
+              <h2>{entry.data.title}</h2>
+              <p>{entry.data.description}</p>
+              <small>
+                {d.categories[post.category] ?? post.category} · {date.format(entry.data.date)}
+                {l !== lang && ` · ${t(l).langName}`}
+              </small>
+            </div>
+          </a>
+        </li>
+      );
+    })
+  }
+</ul>

@@ -1,0 +1,8 @@
+---
+/** A term on first use, with its English name beside it. */
+interface Props {
+  en?: string;
+}
+---
+
+<span class="term"><slot />{Astro.props.en && <i class="en">{Astro.props.en}</i>}</span>

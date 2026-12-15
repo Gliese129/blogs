@@ -1,0 +1,39 @@
+---
+/** An attacker plants ticket X; changing tickets on login makes it worthless. */
+import Icon from '../../../../components/Icon.astro';
+import Stepper from '../../../../components/Stepper.astro';
+import { strict } from '../../../../lib/strict';
+import './scenes.css';
+
+interface Props {
+  labels: Record<
+    'server' | 'attacker' | 'you' | 'newRule' | 'recordX' | 'recordY' | 'voidX' | 'issue' | 'plant' | 'login' | 'enter' | 'renew' | 'refused',
+    string
+  >;
+  captions: [string, string, string, string, string, string, string];
+}
+
+const { l, c } = strict(Astro.props, 7, Astro.url);
+---
+
+<Stepper
+  name="fixation"
+  pairs={[['.bad', '.sv'], ['.me', '.sv'], ['.bad', '.me']]}
+  steps={[
+    { caption: c[0] },
+    { caption: c[1], link: ['.sv', '.bad'], label: l.issue },
+    { caption: c[2], link: ['.bad', '.me'], label: l.plant, tone: 'bad' },
+    { caption: c[3], link: ['.me', '.sv'], label: l.login },
+    { caption: c[4], link: ['.bad', '.sv'], label: l.enter, tone: 'bad' },
+    { caption: c[5], link: ['.sv', '.me'], label: l.renew, tone: 'ok' },
+    { caption: c[6], link: ['.bad', '.sv'], label: l.refused, tone: 'gray' },
+  ]}
+>
+  <span class="banner">{l.newRule}</span>
+  <div class="node sv">
+    <Icon name="server" large /><b>{l.server}</b>
+    <span class="rec"><span class="r1">{l.recordX}</span><span class="r2">{l.recordY}<br />{l.voidX}</span></span>
+  </div>
+  <div class="node bad"><Icon name="bad" large /><b>{l.attacker}</b><span class="slot"><span class="tag tX">X</span></span></div>
+  <div class="node me"><Icon name="browser" large /><b>{l.you}</b><span class="slot"><span class="tag tX">X</span><span class="tag tY">Y</span></span></div>
+</Stepper>

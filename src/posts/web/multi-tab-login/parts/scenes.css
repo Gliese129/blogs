@@ -1,0 +1,90 @@
+/* The scenes of this post's animations. Step n adds the class pn and keeps
+   the earlier ones, so ".p2 x" means "from step 2 on". */
+
+/* tickets turning from A to B (step 2) to C (step 4) */
+.m-three .tB, .m-three .tC, .m-share .tB, .m-share .tC, .m-stamp .tC { opacity: 0; transform: rotateY(90deg); }
+.m-three.p2 .tA, .m-share.p2 .tA, .m-three.p4 .tB, .m-share.p4 .tB, .m-stamp.p2 .flip .tB { opacity: 0; }
+.m-three.p2:not(.p4) .tB, .m-share.p2:not(.p4) .tB, .m-three.p4 .tC, .m-share.p4 .tC, .m-stamp.p2 .tC { opacity: 1; transform: none; }
+
+/* IssueTicket */
+.m-issue .node { top: 24px; width: 32%; min-height: 120px; }
+.m-issue .br { left: 0; }
+.m-issue .sv { right: 0; }
+.m-issue.p2 .rec, .m-issue.p3 .slot .tag { opacity: 1; }
+.m-issue.p5 .rec { box-shadow: 0 0 0 3px var(--acc); }
+
+/* ThreeTickets */
+.m-three .flip { position: absolute; left: 50%; top: 14px; margin-left: -32px; width: 64px; height: 64px; }
+.road { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; gap: 4px; list-style: none; padding: 0 !important; margin: 0; font-size: 13px; align-items: center; }
+.road li { flex: 1; text-align: center; padding: 7px 2px; border-radius: 9px; color: var(--mute); background: var(--soft); transition: all 0.3s; line-height: 1.35; margin: 0; }
+.road .e { background: none; flex: 0.75; font-size: 12.5px; }
+.m-three .r1 { background: var(--ta); color: #fff; }
+.m-three.p1 .e1, .m-three.p3 .e2 { color: var(--acc); font-weight: 700; }
+.m-three.p2 .r2 { background: var(--tb); color: #fff; }
+.m-three.p4 .r3 { background: var(--tc); color: #fff; }
+
+/* SharedTicket */
+.m-share .node { top: 30px; width: 31%; min-height: 118px; }
+.m-share .t1 { left: 0; }
+.m-share .t2 { right: 0; }
+.m-share > .flip { position: absolute; left: 50%; top: 50%; margin: -30px; }
+.wire { position: absolute; top: 50%; border-top: 2px dashed var(--mute); width: calc(19% - 30px); }
+.w1 { left: 31%; }
+.w2 { right: 31%; }
+.say { position: absolute; bottom: 8px; left: 0; right: 0; font-size: 12.5px; color: var(--acc); font-weight: 700; opacity: 0; transition: opacity 0.3s; }
+.m-share.p1:not(.p2) .s1, .m-share.p3:not(.p4) .s3, .m-share.p4 .s4 { opacity: 1; }
+
+/* SessionFixation */
+.m-fixation { height: 310px; }
+.m-fixation .node { width: 30%; min-height: 92px; }
+.m-fixation .sv { width: 38%; left: 31%; top: 0; }
+.m-fixation .bad { left: 0; bottom: 0; color: var(--err); }
+.m-fixation .bad .ic { color: inherit; }
+.m-fixation .me { right: 0; bottom: 0; }
+.m-fixation .rec span { display: block; }
+.m-fixation .rec .r2 { display: none; }
+.m-fixation.p5 .rec .r2 { display: block; }
+.m-fixation.p3 .rec { opacity: 1; color: var(--err); }
+.m-fixation.p5 .rec { color: var(--ink); }
+.m-fixation.p5 .rec .r1 { display: none; }
+.m-fixation.p1 .bad .tag, .m-fixation.p2 .me .tX { opacity: 1; }
+.m-fixation .me .tY, .m-fixation.p5 .me .tX { display: none; }
+.m-fixation.p5 .me .tY { display: inline-flex; opacity: 1; }
+.m-fixation.p4:not(.p5) .sv { box-shadow: 0 0 0 3px var(--err); }
+.banner { position: absolute; left: 0; top: 0; font-size: 12.5px; font-weight: 700; color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); padding: 4px 10px; border-radius: 99px; opacity: 0; transition: opacity 0.3s; }
+.p5 .banner { opacity: 1; }
+
+/* StaleStamp */
+.m-stamp .node { top: 20px; min-height: 140px; }
+.m-stamp .pg { left: 0; width: 38%; }
+.m-stamp .tkn { right: 0; width: 30%; }
+.m-stamp .flip { margin-top: 6px; }
+.stamp { width: 58px; height: 58px; border-radius: 50%; border: 3px solid var(--tb); color: var(--tb); display: grid; place-items: center; font: 900 24px/1 var(--mono); transform: rotate(-12deg); position: relative; transition: filter 0.4s, opacity 0.4s; }
+.stamp::after { content: attr(data-void); position: absolute; white-space: nowrap; font: 700 13px/1 var(--font); color: var(--err); border: 2px solid var(--err); padding: 2px 5px; border-radius: 5px; transform: rotate(18deg); opacity: 0; transition: opacity 0.3s; background: var(--bg); }
+.p3 .stamp { filter: grayscale(1); opacity: 0.55; }
+.p3 .stamp::after { opacity: 1; }
+.m-stamp .dim { color: var(--mute); }
+.m-stamp .en { display: block; margin: 0; }
+.mlink { position: absolute; left: 38%; right: 30%; top: 90px; border-top: 2px solid var(--ok); text-align: center; transition: border-color 0.3s; }
+.mlink span { position: relative; top: -13px; background: var(--card); padding: 0 6px; font-size: 13px; font-weight: 700; }
+.mlink .match { color: var(--ok); }
+.mlink .mismatch { color: var(--err); }
+.mlink .mismatch, .p2 .mlink .match { display: none; }
+.p2 .mlink { border-color: var(--err); }
+.p2 .mlink .mismatch { display: inline; }
+.evt { position: absolute; left: 50%; top: 0; transform: translateX(-50%); opacity: 0; transition: opacity 0.3s; }
+.p1:not(.p3) .evt { opacity: 1; }
+
+/* OneDestination */
+.m-dest { height: 270px; }
+.m-dest .node { width: 36%; min-height: 88px; }
+.m-dest .nt { left: 50%; top: 0; transform: translateX(-50%); width: min(250px, 62%); min-height: 98px; }
+.m-dest .t1 { left: 0; bottom: 0; }
+.m-dest .t2 { right: 0; bottom: 0; }
+.m-dest .v { font-size: 16px; font-weight: 700; display: flex; gap: 8px; min-height: 1.5em; }
+.m-dest .d1 { opacity: 0; transition: opacity 0.35s; }
+.m-dest.p1 .d1 { opacity: 1; }
+.m-dest.p2 .d1 { text-decoration: line-through; color: var(--mute); opacity: 0.7; }
+.m-dest .d2, .m-dest .got { display: none; color: var(--err); font-weight: 700; }
+.m-dest.p2 .d2, .m-dest.p3 .got { display: inline; }
+.m-dest.p3 .want { display: none; }

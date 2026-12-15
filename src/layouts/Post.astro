@@ -1,0 +1,59 @@
+---
+import { Image } from 'astro:assets';
+import type { CollectionEntry } from 'astro:content';
+import Base from './Base.astro';
+import '../styles/article.css';
+import { localePath, t, type Lang } from '../i18n';
+import { rich } from '../lib/rich';
+
+interface Props {
+  lang: Lang;
+  category: string;
+  slug: string;
+  available: Lang[];
+  data: CollectionEntry<'posts'>['data'];
+}
+
+const { lang, category, slug, available, data } = Astro.props;
+const d = t(lang);
+
+// A post can draw its own cover in parts/Cover.astro; otherwise `thumb` is used.
+const covers = import.meta.glob<{ default: any }>('/src/posts/*/*/parts/Cover.astro', { eager: true });
+const Cover = covers[`/src/posts/${category}/${slug}/parts/Cover.astro`]?.default;
+const date = new Intl.DateTimeFormat(d.htmlLang, { dateStyle: 'long', timeZone: 'UTC' }).format(data.date);
+---
+
+<Base lang={lang} page={`${category}/${slug}`} title={data.title} description={data.description} thumb={data.thumb} available={available}>
+  <header class="hero pad">
+    <div class="hgrid">
+      <div>
+        <div class="kicker">
+          <a href={localePath(lang, category)}>{d.categories[category] ?? category}</a>
+          {data.kicker}
+        </div>
+        <h1>{data.title}</h1>
+        <p class="lede" set:html={rich(data.lede)} />
+        <div class="meta">
+          <time datetime={data.date.toISOString().slice(0, 10)}>{date}</time>
+          {data.context && <span>{data.context}</span>}
+          <span>{d.minutes(data.minutes)}</span>
+        </div>
+      </div>
+      <div class="cover">
+        {Cover ? <Cover labels={data.cover ?? {}} /> : <Image src={data.thumb} alt="" widths={[600, 1200]} sizes="(max-width: 860px) 92vw, 560px" />}
+      </div>
+    </div>
+  </header>
+
+  {data.toc.length > 0 && (
+    <nav class="toc pad" aria-label={d.toc}>
+      {data.toc.map((s) => <a href={`#${s.id}`}>{s.label}</a>)}
+    </nav>
+  )}
+
+  <main class="pad">
+    <article class="col">
+      <slot />
+    </article>
+  </main>
+</Base>

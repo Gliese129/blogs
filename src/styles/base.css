@@ -1,0 +1,30 @@
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-padding-top: 72px; scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: var(--text) / var(--leading) var(--font); overflow-x: clip; text-autospace: normal; -webkit-font-smoothing: antialiased; }
+img { max-width: 100%; }
+a { color: var(--acc); text-underline-offset: 3px; }
+code, pre { font-family: var(--mono); }
+code { font-size: 0.85em; background: var(--soft); padding: 0.12em 0.4em; border-radius: 6px; overflow-wrap: anywhere; }
+button:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px solid var(--acc); outline-offset: 3px; }
+
+.pad { padding-inline: max(5vw, 18px); }
+.col { max-width: var(--col); margin: 0 auto; }
+
+.ic { width: 1em; height: 1em; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; vertical-align: -0.15em; flex: none; }
+.ic.lg { width: 30px; height: 30px; color: var(--acc); }
+
+/* the technical term, small, beside the everyday word */
+.en { font-style: normal; font-weight: 400; color: var(--mute); font-size: 0.85em; margin-inline: 0.3em 0.1em; }
+
+/* a ticket letter in running text or a diagram */
+.tag { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 22px; padding: 0 6px; border-radius: 7px; color: #fff; font: 700 13px/1 var(--mono); vertical-align: 1px; }
+.tA { background: var(--ta); }
+.tB { background: var(--tb); }
+.tC, .tY { background: var(--tc); }
+.tX { background: var(--err); }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { transition: none !important; animation: none !important; }
+}
+@media (max-width: 600px) { body { font-size: 16.5px; } }

@@ -1,0 +1,48 @@
+/* the frame around a looping animation, and the parts scenes are built from */
+.mini { margin: 26px 0; background: var(--card); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); padding: 16px 16px 12px; }
+.mstage { position: relative; height: 190px; }
+.mcap { margin: 10px 0 0; text-align: center; font-size: 15px; min-height: 1.75em; font-weight: 500; }
+.mdots { display: flex; gap: 5px; justify-content: center; margin-top: 8px; }
+.mdots i { width: 6px; height: 6px; border-radius: 99px; background: var(--line); transition: width 0.25s, background 0.25s; }
+.mdots i.on { width: 18px; background: var(--acc); }
+.noanim, .noanim * { transition: none !important; }
+
+/* boxes */
+.node { position: absolute; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); padding: 10px 8px; text-align: center; font-size: 13.5px; line-height: 1.45; display: flex; flex-direction: column; align-items: center; gap: 6px; transition: box-shadow 0.35s; }
+.node b { font-size: 14px; }
+.node .nh { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; }
+.node .slot { min-height: 26px; display: flex; gap: 4px; justify-content: center; }
+.node .slot .tag { opacity: 0; transition: opacity 0.35s; }
+.node .rec { font-size: 13px; border: 1px dashed var(--line); border-radius: 8px; padding: 4px 8px; transition: opacity 0.35s, box-shadow 0.35s; opacity: 0; }
+.pill { background: var(--ink); color: var(--bg); border-radius: 99px; padding: 5px 11px; font-size: 13px; white-space: nowrap; }
+
+/* a ticket that turns over from one letter to the next */
+.flip { position: relative; width: 60px; height: 60px; }
+.flip i { position: absolute; inset: 0; border-radius: 13px; display: grid; place-items: center; color: #fff; font: 900 26px/1 var(--mono); transition: opacity 0.35s, transform 0.45s; }
+.flip i::before, .flip i::after { content: ''; position: absolute; left: -6px; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: var(--card); transform: translateY(-50%); }
+.flip i::after { left: auto; right: -6px; }
+.flip.sm { width: 34px; height: 34px; }
+.flip.sm i { font-size: 16px; border-radius: 8px; }
+.flip.sm i::before, .flip.sm i::after { width: 8px; height: 8px; left: -4px; background: var(--bg); }
+.flip.sm i::after { left: auto; right: -4px; }
+
+/* arrows between boxes, drawn by lib/stepper.ts */
+.wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 2; }
+.wires, .wlab { --tone: var(--acc); }
+.k-ok { --tone: var(--ok); }
+.k-bad { --tone: var(--err); }
+.k-warn { --tone: var(--warn); }
+.k-gray { --tone: var(--mute); }
+.wl { fill: none; stroke: var(--line); stroke-width: 2; stroke-dasharray: 4 5; }
+.wl.on { stroke: var(--tone); stroke-width: 2.6; stroke-dasharray: 8 6; animation: flow 0.6s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -14; } }
+.wh { fill: var(--line); }
+.wh.dst { fill: var(--tone); }
+.wlab { position: absolute; z-index: 3; transform: translate(-50%, -50%) scale(0.9); opacity: 0; transition: opacity 0.25s, transform 0.25s; display: flex; align-items: center; gap: 6px; white-space: nowrap; background: var(--card); border: 2px solid var(--tone); border-radius: 99px; padding: 5px 11px; font-size: 13.5px; font-weight: 500; line-height: 1.6; box-shadow: var(--shadow); pointer-events: none; }
+.wlab.show { opacity: 1; transform: translate(-50%, -50%); }
+
+@media (max-width: 520px) {
+  .node { font-size: 12.5px; padding: 8px 5px; }
+  .pill { font-size: 12px; padding: 4px 8px; }
+  .wlab { font-size: 12px; padding: 4px 8px; }
+}

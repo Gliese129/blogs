@@ -1,0 +1,16 @@
+---
+/** One speaker's turn. Write a Markdown list inside: each item is a bubble. */
+import { currentLang, t, type Dict } from '../i18n';
+
+interface Props {
+  who: keyof Dict['characters'];
+}
+
+const { who } = Astro.props;
+const { characters } = t(currentLang(Astro.url.pathname));
+---
+
+<div class:list={['turn', who]}>
+  <p class="who">{characters[who]}</p>
+  <slot />
+</div>

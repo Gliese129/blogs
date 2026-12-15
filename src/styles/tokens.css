@@ -1,0 +1,45 @@
+/* Colours, type and shape. Most restyling starts and ends in this file.
+   light-dark(light, dark) gives both themes; a data-theme attribute on <html>
+   forces one of them. */
+:root {
+  color-scheme: light dark;
+
+  /* page */
+  --bg: light-dark(#ffffff, #0c0e13);
+  --ink: light-dark(#111318, #eceef3);
+  --mute: light-dark(#646b78, #98a0ae);
+  --line: light-dark(#e8eaef, #232733);
+  --soft: light-dark(#f5f6f9, #151820); /* quiet panels: cards, skits, code */
+  --card: light-dark(#ffffff, #12151c); /* raised panels: figures */
+  --acc: light-dark(#2b59ff, #7c9bff);
+  --acc2: light-dark(#00b3c7, #3fd5e6);
+
+  /* meaning */
+  --ok: light-dark(#0a9b86, #2fd6bd);
+  --err: light-dark(#e0352b, #ff7369);
+  --warn: light-dark(#c25e08, #f7a35c);
+
+  /* ticket letters in diagrams */
+  --ta: light-dark(#8a93a3, #7d8698);
+  --tb: light-dark(#6e4ce0, #9d84ff);
+  --tc: var(--ok);
+
+  /* characters: name colour and bubble */
+  --sig: light-dark(#e8650f, #ff9d52);
+  --sig-bubble: light-dark(#fff3ea, #2b1c10);
+  --dan: light-dark(#b0336f, #ffa9cf);
+  --dan-bubble: light-dark(#ffe6f1, #36202d);
+
+  --shadow: 0 1px 2px light-dark(rgb(16 20 30 / 0.05), rgb(0 0 0 / 0.4)), 0 12px 32px light-dark(rgb(16 20 30 / 0.07), rgb(0 0 0 / 0.35));
+
+  --font: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  --text: 17px;
+  --leading: 1.85;
+
+  --col: 700px; /* reading width */
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+:root:lang(ja) { --font: 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic UI', sans-serif; }
+:root:lang(en) { --font: Inter, system-ui, sans-serif; --leading: 1.7; }

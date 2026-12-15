@@ -1,0 +1,22 @@
+---
+/** One login goes through tickets A, B and C. */
+import Stepper from '../../../../components/Stepper.astro';
+import { strict } from '../../../../lib/strict';
+import './scenes.css';
+
+interface Props {
+  labels: Record<'start' | 'password' | 'passwordOk' | 'code' | 'signedIn', string>;
+  captions: [string, string, string, string, string];
+}
+
+const { l, c } = strict(Astro.props, 5, Astro.url);
+---
+
+<Stepper name="three" steps={c.map((caption) => ({ caption }))}>
+  <div class="flip"><i class="tA">A</i><i class="tB">B</i><i class="tC">C</i></div>
+  <ol class="road">
+    <li class="r1">{l.start}</li><li class="e e1">{l.password}</li>
+    <li class="r2">{l.passwordOk}</li><li class="e e2">{l.code}</li>
+    <li class="r3">{l.signedIn}</li>
+  </ol>
+</Stepper>

@@ -1,0 +1,29 @@
+---
+/** Tab 1 does the work; tab 2's ticket changes with it. */
+import Icon from '../../../../components/Icon.astro';
+import Stepper from '../../../../components/Stepper.astro';
+import { strict } from '../../../../lib/strict';
+import './scenes.css';
+
+interface Props {
+  labels: Record<'tab1' | 'tab2' | 'password' | 'code' | 'idle', string>;
+  captions: [string, string, string, string, string];
+}
+
+const { l, c } = strict(Astro.props, 5, Astro.url);
+---
+
+<Stepper name="share" steps={c.map((caption) => ({ caption }))}>
+  <div class="node t1">
+    <span class="nh"><Icon name="browser" />{l.tab1}</span>
+    <div class="flip sm"><i class="tA">A</i><i class="tB">B</i><i class="tC">C</i></div>
+    <span class="say s1">{l.password}</span><span class="say s3">{l.code}</span>
+  </div>
+  <div class="wire w1"></div><div class="wire w2"></div>
+  <div class="flip"><i class="tA">A</i><i class="tB">B</i><i class="tC">C</i></div>
+  <div class="node t2">
+    <span class="nh"><Icon name="browser" />{l.tab2}</span>
+    <div class="flip sm"><i class="tA">A</i><i class="tB">B</i><i class="tC">C</i></div>
+    <span class="say s4">{l.idle}</span>
+  </div>
+</Stepper>

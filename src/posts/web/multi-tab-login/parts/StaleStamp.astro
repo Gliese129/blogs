@@ -1,0 +1,22 @@
+---
+/** The page keeps stamp B while the browser's ticket moves on to C. */
+import Icon from '../../../../components/Icon.astro';
+import Stepper from '../../../../components/Stepper.astro';
+import { rich } from '../../../../lib/rich';
+import { strict } from '../../../../lib/strict';
+import './scenes.css';
+
+interface Props {
+  labels: Record<'event' | 'page' | 'stamp' | 'void' | 'match' | 'mismatch' | 'ticket', string>;
+  captions: [string, string, string, string];
+}
+
+const { l, c } = strict(Astro.props, 4, Astro.url);
+---
+
+<Stepper name="stamp" steps={c.map((caption) => ({ caption }))}>
+  <div class="evt pill">{l.event}</div>
+  <div class="node pg"><span class="nh"><Icon name="page" />{l.page}</span><span class="stamp" data-void={l.void}>B</span><span class="dim" set:html={rich(l.stamp)} /></div>
+  <div class="mlink"><span class="match">{l.match}</span><span class="mismatch">{l.mismatch}</span></div>
+  <div class="node tkn"><span class="nh"><Icon name="ticket" /><span set:html={rich(l.ticket)} /></span><div class="flip"><i class="tB">B</i><i class="tC">C</i></div></div>
+</Stepper>

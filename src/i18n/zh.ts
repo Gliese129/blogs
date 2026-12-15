@@ -1,0 +1,20 @@
+const zh = {
+  htmlLang: 'zh-Hans',
+  langName: '中文',
+  tagline: '做项目时遇到的问题，和弄清楚它们的过程。',
+  allPosts: '全部文章',
+  categories: { web: 'Web' } as Record<string, string>,
+  minutes: (n: number) => `约 ${n} 分钟`,
+  toc: '目录',
+  language: '语言',
+  aside: '番外',
+  expand: '展开对话',
+  collapse: '收起',
+  copy: '复制',
+  copied: '已复制',
+  copyFailed: '复制失败',
+  notFound: '没有这个页面',
+  backHome: '回到首页',
+  characters: { sig: '西格莉卡', dan: '达妮娅' },
+};
+export default zh;

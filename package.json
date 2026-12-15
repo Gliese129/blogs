@@ -1,0 +1,22 @@
+{
+  "name": "blogs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check"
+  },
+  "dependencies": {
+    "@astrojs/markdown-remark": "^7.4.0",
+    "@astrojs/mdx": "^8.1.0",
+    "@astrojs/sitemap": "^3.7.8",
+    "astro": "^7.4.1",
+    "remark-cjk-friendly": "^2.3.4"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "typescript": "^5.9.3"
+  }
+}

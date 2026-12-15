@@ -1,0 +1,11 @@
+---
+import Base from '../layouts/Base.astro';
+import { langs, localePath, t } from '../i18n';
+---
+
+<Base lang="zh" page="" title={t('zh').notFound} description={t('zh').notFound}>
+  <main class="home pad">
+    <h1>404</h1>
+    {langs.map((l) => <p lang={t(l).htmlLang}>{t(l).notFound} · <a href={localePath(l)}>{t(l).backHome}</a></p>)}
+  </main>
+</Base>

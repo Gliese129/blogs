@@ -1,0 +1,29 @@
+---
+/** The server has room for one destination, so the second tab overwrites it. */
+import Icon from '../../../../components/Icon.astro';
+import Stepper from '../../../../components/Stepper.astro';
+import { strict } from '../../../../lib/strict';
+import './scenes.css';
+
+interface Props {
+  labels: Record<'tab1' | 'tab2' | 'slot' | 'lms' | 'portal' | 'want1' | 'want2' | 'got' | 'write' | 'overwrite' | 'send', string>;
+  captions: [string, string, string, string];
+}
+
+const { l, c } = strict(Astro.props, 4, Astro.url);
+---
+
+<Stepper
+  name="dest"
+  pairs={[['.t1', '.nt'], ['.t2', '.nt']]}
+  steps={[
+    { caption: c[0] },
+    { caption: c[1], link: ['.t1', '.nt'], label: l.write },
+    { caption: c[2], link: ['.t2', '.nt'], label: l.overwrite, tone: 'warn' },
+    { caption: c[3], link: ['.nt', '.t1'], label: l.send, tone: 'bad' },
+  ]}
+>
+  <div class="node nt"><Icon name="server" large /><b>{l.slot}</b><span class="v"><span class="d1">{l.lms}</span><span class="d2">{l.portal}</span></span></div>
+  <div class="node t1"><span class="nh"><Icon name="browser" />{l.tab1}</span><span class="want">{l.want1}</span><span class="got">{l.got}</span></div>
+  <div class="node t2"><span class="nh"><Icon name="browser" />{l.tab2}</span><span>{l.want2}</span></div>
+</Stepper>
