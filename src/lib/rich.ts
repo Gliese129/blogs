@@ -9,5 +9,5 @@ export const rich = (s: string) =>
   escape(s)
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
-    .replace(/\(\((.+?)\)\)/g, '<i class="en">$1</i>')
+    .replace(/\(\((.+?)\)\)/g, '<i class="aka">$1</i>')
     .replace(/\[([ABCXY])\]/g, '<span class="tag t$1">$1</span>');

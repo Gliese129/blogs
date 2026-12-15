@@ -30,8 +30,8 @@ src/i18n/                  界面文字、分类名、角色译名
 2. 翻译这些内容：
    - 开头的 `title`、`description`、`kicker`、`lede`、`context`、`cover`，以及 `toc` 里的 `label`
    - 正文、代码里的注释、代码块的 `title="…"`
-   - 组件参数里的文字：`alt`、`scene`、`aside`、`tease`、`title`、`badge`、`at`、`labels`、`captions`、`caption`、`heads`、`rows`
-3. 这些保持原样：`import`、`id`、`icon`、`who`、`tone`、`mark`、`ticket`、`leftStamp`、`rightStamp`，以及文字里的 `[A]` `[B]` `[C]` `[X]` `[Y]`（彩色字母）和 `((CSRF token))`（词后面的小字术语）。
+   - 组件参数里的文字：`alt`、`scene`、`tease`、`title`、`badge`、`at`、`labels`、`captions`、`caption`、`heads`、`rows`
+3. 这些保持原样：`import`、`id`、`icon`、`who`、`tone`、`mark`、`ticket`、`leftStamp`、`rightStamp`，以及文字里的 `[A]` `[B]` `[C]` `[X]` `[Y]`（彩色字母）和 `((会话))`（词后面的小字）。
 4. `npm run build`。动画的 `captions` 少一条、`labels` 漏一个都会报错，并指出是哪个页面。
 
 角色名不用翻译，会按语言自动显示（西格莉卡 / シグリカ / Sigrika，达妮娅 / ダーニャ / Denia）。
@@ -55,12 +55,12 @@ src/i18n/                  界面文字、分类名、角色译名
 
 ```mdx
 <H2 id="what" icon="chat">小标题</H2>          图标见 src/lib/icons.ts
-<Term en="session">会话</Term>                 术语首次出现
+<Term aka="会话固定">session fixation</Term>   术语首次出现，小字是另一种叫法
 <Note>提醒</Note>
 <Timeline><Event at="16:25" icon="key" tone="good">…</Event></Timeline>
 <Cards><Card icon="check" title="…" badge="…">…</Card></Cards>
 
-<Skit img={what} alt="…" scene="场景">          加 aside="标题" tease="第一句" 就变成折叠的番外
+<Skit img={what} alt="…" title="…" tease="收起时露出的一句" scene="场景">   加 aside 标成番外
 <Say who="sig">
 - 一行一个气泡
 </Say>

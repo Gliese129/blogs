@@ -1,7 +1,7 @@
 ---
 /**
- * An illustrated conversation: <Skit> holds <Say> blocks. With `aside` it
- * starts folded, showing `aside` as its title and `tease` as a first line.
+ * An illustrated conversation, folded to a thumbnail until it is opened.
+ * Holds <Say> blocks. Nothing the article depends on should live only in here.
  */
 import { Image } from 'astro:assets';
 import type { ImageMetadata } from 'astro';
@@ -11,40 +11,33 @@ import { currentLang, t } from '../i18n';
 interface Props {
   img: ImageMetadata;
   alt: string;
+  title: string;
+  /** A line from the conversation, shown while folded. */
+  tease: string;
+  /** Marks a side story, off the article's main line. */
+  aside?: boolean;
   /** Where and when, shown above the conversation. */
   scene?: string;
-  aside?: string;
-  tease?: string;
   /** Which part of the picture to keep in the phone thumbnail. */
   focus?: string;
 }
 
-const { img, alt, scene, aside, tease, focus = '50% 50%' } = Astro.props;
+const { img, alt, title, tease, aside, scene, focus = '50% 50%' } = Astro.props;
 const d = t(currentLang(Astro.url.pathname));
-const picture = { src: img, alt, widths: [480, 800, 1440], sizes: '(max-width: 1040px) 92vw, 610px' };
 ---
 
-{
-  aside ? (
-    <details class="skit ex">
-      <summary>
-        <Image {...picture} style={`object-position:${focus}`} />
-        <span>
-          <small>{d.aside}</small>
-          <b>{aside}</b>
-          {tease && <span class="tz">{tease}</span>}
-          <span class="tog"><span class="more">{d.expand}</span><span class="less">{d.collapse}</span></span>
-        </span>
-      </summary>
-      <div class="talk"><slot /></div>
-    </details>
-  ) : (
-    <section class="skit">
-      <Image {...picture} />
-      <div class="talk">
-        {scene && <p class="scn">{scene}</p>}
-        <slot />
-      </div>
-    </section>
-  )
-}
+<details class="skit">
+  <summary>
+    <Image src={img} alt={alt} widths={[480, 800, 1440]} sizes="(max-width: 780px) 92vw, 700px" style={`object-position:${focus}`} />
+    <span class="info">
+      <small>{aside ? d.aside : d.skit}</small>
+      <b>{title}</b>
+      <span class="tease">{tease}</span>
+      <span class="toggle"><span class="more">{d.expand}</span><span class="less">{d.collapse}</span></span>
+    </span>
+  </summary>
+  <div class="talk">
+    {scene && <p class="scene">{scene}</p>}
+    <slot />
+  </div>
+</details>

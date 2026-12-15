@@ -1,8 +1,8 @@
 /* the frame around a looping animation, and the parts scenes are built from */
-.mini { margin: 26px 0; background: var(--card); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); padding: 16px 16px 12px; }
-.mstage { position: relative; height: 190px; }
-.mcap { margin: 10px 0 0; text-align: center; font-size: 15px; min-height: 1.75em; font-weight: 500; }
-.mdots { display: flex; gap: 5px; justify-content: center; margin-top: 8px; }
+.mini { margin: 16px 0; background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 12px 14px 10px; }
+.mstage { position: relative; height: 158px; }
+.mcap { margin: 6px 0 0; text-align: center; font-size: 14.5px; min-height: 1.75em; font-weight: 500; }
+.mdots { display: flex; gap: 5px; justify-content: center; margin-top: 4px; }
 .mdots i { width: 6px; height: 6px; border-radius: 99px; background: var(--line); transition: width 0.25s, background 0.25s; }
 .mdots i.on { width: 18px; background: var(--acc); }
 .noanim, .noanim * { transition: none !important; }

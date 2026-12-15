@@ -3,22 +3,22 @@ title: 同时开两个登录页，正确的验证码也会失败
 description: 一次性密码明明输对了，页面却显示 Login failed。从一次学校网站的登录失败，讲到多标签页登录为什么会互相打架，以及服务端该怎么修。
 date: 2026-12-13
 kicker: 一次登录失败的复盘
-lede: 在学校网站登录时，一次性密码明明输对了，页面却显示 `Login failed.`，重新打开又直接进去了。抓包之后发现，原因是**同一个浏览器的所有标签页共用一张登录号牌**((session cookie))：一个标签登录成功，号牌换了新的，另一个标签屏幕上的旧页面就作废了。
+lede: 在学校网站登录时，一次性密码明明输对了，页面却显示 `Login failed.`，重新打开又直接进去了。抓包之后发现，原因是**同一个浏览器的所有标签页共用一个 session cookie**：一个标签登录成功，session cookie 换了新的，另一个标签页面里的 CSRF token 就跟着失效了。
 context: 以东京科学大学的统一登录为例
 minutes: 12
 thumb: ./img/tag.webp
 cover:
-  alt: 两个标签页共用一张号牌的示意图
+  alt: 两个标签页共用一个 session cookie 的示意图
   tab1: 标签 1 · LMS
   tab2: 标签 2 · 学校门户
   prompt: 输入一次性密码
   first: 先提交，成功
   second: 后提交：Login failed.
-  ticket: 共用的一张号牌
+  ticket: 共用的 session cookie
 toc:
   - { id: what, label: 发生了什么 }
-  - { id: cookie, label: 号牌是什么 }
-  - { id: rotate, label: 为什么要换号牌 }
+  - { id: cookie, label: Session cookie }
+  - { id: rotate, label: 为什么要轮换 }
   - { id: crash, label: 撞在哪一步 }
   - { id: users, label: 遇到了怎么办 }
   - { id: cause, label: 归因 }
@@ -55,9 +55,14 @@ import app from './img/app.webp';
 
 <H2 id="what" icon="chat">发生了什么</H2>
 
+为了弄清原因，我在全新的 Chrome 窗口里复现了两遍：一遍只开一个标签，一遍开两个，把每个请求都记了下来。
+
 <Skit
   img={what}
   alt="电脑上方亮起红叉，达妮娅托着腮，西格莉卡探过身去，扶住了快碰倒的笔筒。"
+  title="自习室里的登录失败"
+  tease="达妮娅：“一次性密码一个数字都没敲错，还是跳出 Login failed.”"
+  focus="50% 50%"
   scene="星炬自习室，离莫宁老师的作业截止还有两小时"
 >
 <Say who="dan">
@@ -90,9 +95,14 @@ import app from './img/app.webp';
 <Event at="16:32:44 · 标签 2" icon="refresh" tone="good">直接重新打开 LMS，什么都没输，进去了。</Event>
 </Timeline>
 
+这里有三件怪事：标签 2 跳过了密码，标签 1 去错了地方，标签 2 输对了验证码却报错。要看懂它们，得先知道 session cookie 是什么。
+
 <Skit
   img={tag}
-  alt="西格莉卡举着紫色号牌。身后的黑板上，两个浏览器窗口的箭头指向同一张号牌。"
+  alt="西格莉卡举着一张代表 session cookie 的紫色号牌。身后的黑板上，两个浏览器窗口的箭头指向同一张号牌。"
+  title="三件怪事，一个原因"
+  tease="达妮娅：“短短五分钟，这系统倒是演了一整出戏”"
+  focus="24% 50%"
 >
 <Say who="dan">
 - 跳过密码、跳错页面、输对验证码还报错
@@ -100,40 +110,43 @@ import app from './img/app.webp';
 </Say>
 <Say who="sig">
 - 其实这三件怪事是同一个原因哦！
-- 我们先把最核心的那张号牌拆开看
+- 我们先把最核心的 session cookie 拆开看
 </Say>
 </Skit>
 
-<H2 id="cookie" icon="ticket">号牌是什么</H2>
+<H2 id="cookie" icon="ticket">Session 和 session cookie</H2>
 
 浏览器和网站之间的每一次通信（一次 **HTTP 请求**）都是独立的，网站本身不记得你上一秒做过什么。为了让“我已经输过密码了”这件事延续下去，网站会：
 
-- 在服务器上开一页记录，写着这个访客登录到了哪一步。这页记录叫<Term en="session">会话</Term>；
-- 给浏览器发一张<Term en="session cookie">号牌</Term>，上面只有一串随机编号，用来找到那页记录。这张号牌就是 <Term>Cookie</Term>；
-- 之后浏览器每次访问这个网站，都自动把号牌带上。
+- 在服务器上建一个 <Term>session</Term>，记着这个访客登录到了哪一步；
+- 把 session 的编号放进 <Term>session cookie</Term>，发给浏览器。可以把它想成一张号牌，凭号找到对应的 session；
+- 之后浏览器每次访问这个网站，都自动带上这个 cookie。
 
 <IssueTicket
   labels={{
     browser: '浏览器',
     server: '服务器',
-    record: '记录 A：刚开始登录',
+    record: 'Session A：刚开始登录',
     ask: '我要看 LMS',
-    issue: '发号牌 [A]',
-    again: '再访问，带着 [A]',
+    issue: 'Set-Cookie [A]',
+    again: '再访问，Cookie [A]',
   }}
   captions={[
-    '浏览器第一次访问，手里什么都没有',
+    '浏览器第一次访问，还没有 cookie',
     '发出请求：我要看 LMS',
-    '服务器开一页记录，发回一张号牌 A',
-    '浏览器把号牌收好',
-    '下次访问，自动带上号牌 A',
-    '服务器凭号牌，找到那页记录',
+    '服务器建立 session，发回 cookie A',
+    '浏览器把 cookie 存起来',
+    '下次访问，自动带上 cookie A',
+    '服务器凭 cookie 找到对应的 session',
   ]}
 />
 
 <Skit
   img={snack}
   alt="达妮娅推来一盒柳橙饼干，自己看向别处，西格莉卡两眼放光。"
+  title="不能吃的 Cookie"
+  tease="达妮娅：“叫 Cookie 却不能吃，未免名不副实”"
+  focus="42% 50%"
   scene="课间"
 >
 <Say who="dan">
@@ -143,120 +156,127 @@ import app from './img/app.webp';
 </Say>
 <Say who="sig">
 - 哇，娅娅最好了！
-- 咳，不过网页里的 Cookie 确实像自习室的寄存号牌，浏览器每次敲门都会把它递给服务器核对
+</Say>
+<Say who="dan">
+- 光顾着吃，那个不能吃的 cookie 还讲不讲了？
+</Say>
+<Say who="sig">
+- 咳，当然讲！
+- Session cookie 就像自习室的寄存号牌，浏览器每次请求都会带上它，让服务器核对
 </Say>
 </Skit>
 
-学校的统一登录系统 Extic 用的号牌叫 `_exgen_idp_session`。抓包显示，一次登录过程中先后会用到三张：刚打开 LMS 时是 A，密码通过换成 B，一次性密码通过换成 C。
+学校的统一登录系统 Extic 用的 session cookie 叫 `_exgen_idp_session`。抓包显示，一次登录过程中它的名字不变，值先后有三个：刚打开 LMS 时是 A，密码通过后是 B，一次性密码通过后是 C。
 
 <ThreeTickets
   labels={{ start: '刚开始登录', password: '交密码', passwordOk: '密码已过', code: '交验证码', signedIn: '已登录' }}
   captions={[
-    '打开 LMS，拿到号牌 A：刚开始登录',
+    '打开 LMS，拿到 cookie A：刚开始登录',
     '交密码……',
-    '密码过了，号牌整张换成 B',
+    '密码通过，cookie 换成 B',
     '交一次性密码……',
-    '验证码过了，换成 C：已登录',
+    '验证码通过，cookie 换成 C：已登录',
   ]}
 />
 
-> Cookie 是按网站存的，不是按标签页存的。同一个浏览器里开十个学校的标签，拿的都是同一张号牌；号牌一换，所有标签同时换。
+> Cookie 是按网站存的，不是按标签页存的。同一个浏览器里开十个学校的标签，用的都是同一个 session cookie；它一换，所有标签同时换。
 
 <SharedTicket
   labels={{ tab1: '标签 1', tab2: '标签 2', password: '交密码', code: '交验证码', idle: '我什么都没做' }}
   captions={[
-    '两个标签，连着同一张号牌 A',
+    '两个标签，共用 cookie A',
     '标签 1 交密码',
-    '号牌换成 B，标签 2 也跟着变了',
+    'Cookie 换成 B，标签 2 也跟着变了',
     '标签 1 交一次性密码',
-    '号牌换成 C，标签 2 什么都没做，也变成了 C',
+    'Cookie 换成 C，标签 2 什么都没做，也变成了 C',
   ]}
 />
 
-<H2 id="rotate" icon="shield">为什么每过一关都要换号牌</H2>
+<H2 id="rotate" icon="shield">为什么每过一步都要轮换 session</H2>
 
-<Term en="session cookie">号牌</Term>只是个编号，一直用 A 不行吗？不行。假设号牌永远不换，就有一种攻击叫<Term en="session fixation">会话固定</Term>：
+Session cookie 里只是个编号，一直用 A 不行吗？不行。假设它登录前后都不变，就有一种攻击叫 <Term aka="会话固定">session fixation</Term>：
 
 <SessionFixation
   labels={{
     server: '服务器',
-    attacker: '坏人',
+    attacker: '攻击者',
     you: '你的浏览器',
-    newRule: '新规矩',
-    recordX: '记录 X：已登录',
-    recordY: '记录 Y：已登录',
-    voidX: 'X 已作废',
-    issue: '发号牌 [X]',
-    plant: '塞给你 [X]',
+    newRule: '登录后轮换',
+    recordX: 'Session X：已登录',
+    recordY: 'Session Y：已登录',
+    voidX: 'X 已失效',
+    issue: 'Set-Cookie [X]',
+    plant: '植入 [X]',
     login: '用 [X] 登录',
-    enter: '拿 [X] 进门',
-    renew: '换新号牌 [Y]',
-    refused: '拿 [X] 进门：无效',
+    enter: '用 [X] 访问',
+    renew: 'Set-Cookie [Y]',
+    refused: '用 [X] 访问：无效',
   }}
   captions={[
-    '假设号牌永远不换',
-    '坏人先打开登录页，拿到一张没登录的号牌 X',
-    '想办法塞给你，比如一个特制链接',
-    '你用 X 正常登录，记录 X 写上“已登录”',
-    '坏人手里也有 X，直接进门',
-    '换个规矩：登录成功就换一张新号牌 Y',
-    '坏人的 X 已经作废，进不去了',
+    '假设登录前后 session cookie 不变',
+    '攻击者先打开登录页，拿到未登录的 cookie X',
+    '想办法植入你的浏览器，比如通过特制链接',
+    '你用 X 正常登录，session X 变成已登录',
+    '攻击者手里也有 X，直接以你的身份访问',
+    '改成登录后轮换：成功就换发 cookie Y',
+    '攻击者的 X 已经失效，进不去了',
   ]}
 />
 
-只要每次权限提升时都发一张新号牌，攻击者手里的旧号牌就作废了。OWASP 的会话管理指南明确要求这样做。所以学校系统 A→B→C 的换法是对的，也不应该为了修这个问题而改掉。
+只要每次权限提升时都换发新的 session cookie，攻击者手里的旧值就失效了，这叫 <Term aka="会话轮换">session rotation</Term>。OWASP 的指南明确要求这样做。所以学校系统 A→B→C 的换法是对的，也不应该为了修这个问题而改掉。
 
-页面本身还藏着一样东西。一次性密码页里有一枚看不见的<Term en="CSRF token">防伪印章</Term>，提交时一起发出去，证明这次提交来自服务器刚发给你的那个页面，而不是别的网站伪造的请求。抓包里，提交一次性密码的请求都带着 `X-CSRF-Token` 请求头。
+除了 cookie，页面里还有一个看不见的 <Term>CSRF token</Term>，提交时一起发出去，证明这次提交来自网站自己的页面，而不是别的网站伪造的请求。可以把它想成盖在页面上的防伪印章。抓包里，提交一次性密码的请求都带着 `X-CSRF-Token` 请求头。
 
-印章是照着当时的号牌刻的。同一个浏览器里开几个标签，只要号牌没换，每个页面上的印章都有效。检查也分情况：只是打开页面，看号牌就够了；要提交或修改东西，才会连印章一起查，登录以后也一样。
+CSRF token 和 session 绑定。同一个浏览器里开几个标签，只要 session 没有轮换，每个页面上的 token 都有效。检查也分情况：只是打开页面（GET），看 session cookie 就够了；要提交或修改东西（POST），才会连 CSRF token 一起查，登录以后也一样。
 
 <StaleStamp
   labels={{
     event: '标签 1 登录成功',
     page: '标签 2 的验证码页',
-    stamp: '防伪印章((CSRF token))',
-    void: '作废',
-    match: '对得上',
-    mismatch: '对不上',
-    ticket: '浏览器的号牌((session cookie))',
+    stamp: 'CSRF token',
+    void: '失效',
+    match: '匹配',
+    mismatch: '不匹配',
+    ticket: 'Session cookie',
   }}
   captions={[
-    '验证码页里的印章，是照着号牌 B 刻的',
+    '验证码页里的 CSRF token 与 cookie B 绑定',
     '这时，另一个标签登录成功了',
-    '号牌整张换成 C，印章还是 B',
-    '这张页面再提交，印章和号牌对不上，就会被拒绝',
+    'Cookie 换成 C，页面里的 token 还是 B 的',
+    '这个页面再提交，token 与 cookie 不匹配，被拒绝',
   ]}
 />
 
 <Skit
   img={stamp}
-  alt="达妮娅指着号牌，旁边是西格莉卡刚盖下的印章，图案和号牌一样。"
-  aside="防伪印章不是多此一举？"
-  tease="达妮娅：“可既然有号牌了，还要多刻一枚防伪印章，不是多此一举么？”"
+  alt="达妮娅指着代表 session cookie 的号牌，旁边是代表 CSRF token 的印章，两者图案一样。"
+  aside
+  title="CSRF token 不是多此一举？"
+  tease="达妮娅：“可既然有 session cookie 了，还要多一个 CSRF token，不是多此一举么？”"
   focus="68% 50%"
 >
 <Say who="dan">
-- 换号牌是为了防坏人，我姑且算它合理
-- 可既然有号牌了，还要多刻一枚防伪印章，不是多此一举么？
+- 轮换 session 是为了防攻击，我姑且算它合理
+- 可既然有 session cookie 了，还要多一个 CSRF token，不是多此一举么？
 </Say>
 <Say who="sig">
-- 才不是多余的呢，号牌是浏览器自动附带的
-- 娅娅要是在某个奇怪网站上误点一个按钮，那个网站让浏览器往学校发请求，浏览器也会把学校的号牌贴上去
-- 服务器光看号牌，分不清这是你自己在学校页面点的，还是别人借你的浏览器发的
+- 才不是多余的呢，cookie 是浏览器自动附带的
+- 娅娅要是在某个奇怪网站上误点一个按钮，那个网站让浏览器往学校发请求，浏览器也会把学校的 cookie 带上
+- 服务器光看 cookie，分不清这是你自己在学校页面点的，还是别人借你的浏览器发的
 </Say>
 <Say who="dan">
-- 哦……所以印章藏在学校页面里，别的网站受同源策略限制读不到，才算真凭实据
-- 那干嘛非要跟号牌配对？
+- 哦……所以 token 藏在学校页面里，别的网站受同源策略限制读不到，才算真凭实据
+- 那干嘛非要跟 session 绑定？
 </Say>
 <Say who="sig">
-- 配对了才能证明“这个页面就是发给这张号牌的”，不然坏人拿自己页面里的印章也能混过去
+- 绑定了才能证明“这个页面就是发给这个 session 的”，不然攻击者拿自己页面里的 token 也能混过去
 </Say>
 <Say who="dan">
-- 那我开十个标签，岂不是要刻十枚？
+- 那我开十个标签，岂不是有十个不同的 token？
 </Say>
 <Say who="sig">
-- 一般都是同一枚，号牌没换，十个标签就都能用
-- 反过来，号牌一换，之前打开的页面就一起作废了
+- 一般都是同一个，session 没轮换，十个标签就都能用
+- 反过来，session 一轮换，之前打开的页面就一起失效了
 - 下一节马上就会撞上这一步
 </Say>
 </Skit>
@@ -266,61 +286,62 @@ import app from './img/app.webp';
 下面是实测的双标签过程，从上往下看。留意中间和右边两条竖带的颜色，是从哪一步开始不一样的。
 
 <Lanes
-  caption="中间的竖带是**号牌**((session cookie))，两边的竖带是各自页面上的**印章**((CSRF token))。颜色一样，才对得上。"
-  heads={[['标签 1', '从 LMS 进来'], ['号牌', '全浏览器共用'], ['标签 2', '从门户进来']]}
+  caption="中间的竖带是 **session cookie**，两边的竖带是各自页面里的 **CSRF token**。颜色一样才匹配。"
+  heads={[['标签 1', '从 LMS 进来'], ['Cookie', '全浏览器共用'], ['标签 2', '从门户进来']]}
   rows={[
     { ticket: '>A', left: { time: '16:15:35', title: '打开 LMS', text: '来到密码页' } },
-    { ticket: 'A>B', leftStamp: '>B', left: { time: '16:25:10', title: '交密码', text: '页面印章是 [B]' } },
-    { ticket: 'B', leftStamp: 'B', rightStamp: '>B', right: { time: '16:25:49', title: '打开门户', text: ['跳过密码，', '印章也是 [B]'] } },
+    { ticket: 'A>B', leftStamp: '>B', left: { time: '16:25:10', title: '交密码', text: 'token 绑定 [B]' } },
+    { ticket: 'B', leftStamp: 'B', rightStamp: '>B', right: { time: '16:25:49', title: '打开门户', text: ['跳过密码，', 'token 绑定 [B]'] } },
     {
       ticket: 'B>C',
       leftStamp: 'B>',
       rightStamp: 'B',
-      left: { time: '16:27:41', title: '交验证码', text: ['B 对 B，', '成功'], mark: 'ok' },
+      left: { time: '16:27:41', title: '交验证码', text: ['B = B，', '成功'], mark: 'ok' },
       right: { text: '什么都没做' },
     },
-    { ticket: 'C', rightStamp: 'B', note: '号牌已经是 C，标签 2 的印章还停在 B' },
-    { ticket: 'C', rightStamp: 'B', right: { time: '16:30:09', title: '交验证码', text: ['B 对 C，', '报错 422'], mark: 'bad' } },
+    { ticket: 'C', rightStamp: 'B', note: 'Cookie 已经是 C，标签 2 的 token 还是 B 的' },
+    { ticket: 'C', rightStamp: 'B', right: { time: '16:30:09', title: '交验证码', text: ['B ≠ C，', '报错 422'], mark: 'bad' } },
     { ticket: 'C', rightStamp: 'B>', right: { time: '16:32:44', title: '重新打开 LMS', text: ['带着 C，', '直接进入'], mark: 'ok' } },
   ]}
 />
 
-**印章跟着页面走，号牌跟着浏览器走。**标签 2 的印章在页面打开时就定下来了，是 B；标签 1 登录成功后，整个浏览器的号牌换成了 C。标签 2 再提交，带出去的是旧印章加新号牌，验证码本身再正确也没用。
+**CSRF token 跟着页面走，session cookie 跟着浏览器走。**标签 2 的 token 在页面打开时就定下来了，绑定的是 B；标签 1 登录成功后，整个浏览器的 cookie 换成了 C。标签 2 再提交，带出去的是旧 token 加新 cookie，验证码本身再正确也没用。
 
-图里还能看出另外两件事。标签 2 跳过密码，是因为它打开门户时已经带着号牌 B，服务器知道密码输过了。报错之后重新打开 LMS 能直接进去，是因为打开页面只看号牌，而浏览器早就拿着 C 了。作废的只是屏幕上那张旧页面。
+图里还能看出另外两件事。标签 2 跳过密码，是因为它打开门户时已经带着 cookie B，服务器知道密码输过了。报错之后重新打开 LMS 能直接进去，是因为打开页面只看 session cookie，而浏览器早就拿着 C 了。作废的只是屏幕上那张旧页面。
 
-如果换成标签 2 先提交，按同样的规则，失败的就会是标签 1：谁后提交，谁的印章就过期。这个顺序我没有实测，是推出来的。
+如果换成标签 2 先提交，按同样的规则，失败的就会是标签 1：谁后提交，谁的 token 就已经失效。这个顺序我没有实测，是推出来的。
 
 ### 为什么标签 1 去错了地方
 
-这是另一个独立的问题，和印章无关。服务器上“登录完要去哪”只有一格，后打开的标签会把前一个写的盖掉。
+这是另一个独立的问题，和 CSRF token 无关。“登录后跳转到哪”在 session 里只存了一份，后打开的标签会把前一个写的覆盖掉。
 
 <OneDestination
   labels={{
     tab1: '标签 1',
     tab2: '标签 2',
-    slot: '登录完去哪',
+    slot: 'Session 里的跳转目标',
     lms: 'LMS',
     portal: '学校门户',
     want1: '想去 LMS',
     want2: '想去学校门户',
     got: '到了学校门户',
-    write: '写上 LMS',
+    write: '写入 LMS',
     overwrite: '改成学校门户',
     send: '送去学校门户',
   }}
   captions={[
-    '还没有人登录，这一格是空的',
-    '标签 1 从 LMS 进来，写上“LMS”',
-    '标签 2 从门户进来，把同一格改成了“学校门户”',
-    '标签 1 登录成功，服务器照着这一格送人',
+    '还没有开始登录，跳转目标是空的',
+    '标签 1 从 LMS 进来，写入 LMS',
+    '标签 2 从门户进来，把它覆盖成学校门户',
+    '标签 1 登录成功，服务器按这份记录跳转',
   ]}
 />
 
 <Skit
   img={codes}
   alt="西格莉卡在台灯下对比两条记录，一条是 401，一条是 422。"
-  aside="401 和 422 怎么区分？"
+  aside
+  title="401 和 422 怎么区分？"
   tease="达妮娅：“你的推理岂不是穿帮了？”"
   focus="38% 50%"
 >
@@ -357,6 +378,9 @@ import app from './img/app.webp';
 <Skit
   img={quiz}
   alt="电脑旁亮起绿色对勾，西格莉卡叉着腰笑，达妮娅低下头，捏着自己的袖口。"
+  title="随堂小测"
+  tease="西格莉卡：“为什么刚才明明输对了码，还会报错？”"
+  focus="62% 50%"
   scene="莫宁老师的实验报告终于传上去了"
 >
 <Say who="sig">
@@ -367,7 +391,7 @@ import app from './img/app.webp';
 </Say>
 <Say who="dan">
 - ……真拿你没办法
-- 号牌换成了新的，旧页面里的防伪印章对不上，所以被拒了
+- Session 轮换了，旧页面里的 CSRF token 不匹配，所以被拒了
 - 以后只开一个登录页就是了，满意了吧？
 </Say>
 <Say who="sig">
@@ -380,40 +404,39 @@ import app from './img/app.webp';
 
 <H2 id="cause" icon="layers">归因：三个条件凑在一起</H2>
 
-从这里开始用正式的名字：号牌是会话 Cookie，印章是 CSRF token。
-
 这不是某一行代码写错了，而是三个各自合理的设计叠在一起的结果：
 
 <Cards min={190}>
-<Card icon="alert" tone="bad" title="登录进度只存一份" badge="问题在这里">“走到哪一步”和“登录完去哪”都挂在浏览器唯一的会话上，不区分是哪一次登录尝试。</Card>
-<Card icon="shield" tone="good" title="权限提升就换会话" badge="应当保留">A→B→C，防会话固定，CSRF token 随之失效。</Card>
+<Card icon="alert" tone="bad" title="登录进度只存一份" badge="问题在这里">“走到哪一步”和“登录后跳转到哪”都挂在浏览器唯一的 session 上，不区分是哪一次登录尝试。</Card>
+<Card icon="shield" tone="good" title="权限提升就轮换 session" badge="应当保留">A→B→C，防 session fixation，旧的 CSRF token 随之失效。</Card>
 <Card icon="browser" tone="good" title="标签页共享 Cookie" badge="无法改变">浏览器的基本行为，网站改不了。</Card>
 </Cards>
 
 后两条一个是安全要求，一个是平台事实，能动的只有第一条：把“一次登录尝试”的状态从“一个浏览器”的状态里拆出来。
 
-关于 422 的直接原因需要说明边界：抓包能看到标签 2 用 B 打开页面、带着 C 提交、带有 `X-CSRF-Token`、返回 422，和“CSRF token 与会话不匹配”完全吻合；但服务器内部是 CSRF 校验失败，还是“该会话已不在等待一次性密码的状态”，没有服务端日志无法区分。对修复方案来说，两种情况的处理是一样的。
+关于 422 的直接原因需要说明边界：抓包能看到标签 2 用 B 打开页面、带着 C 提交、带有 `X-CSRF-Token`、返回 422，和“CSRF token 与 session 不匹配”完全吻合；但服务器内部是 CSRF 校验失败，还是“该 session 已不在等待一次性密码的状态”，没有服务端日志无法区分。对修复方案来说，两种情况的处理是一样的。
 
 <H2 id="others" icon="globe">别家也有，只是报错长得不一样</H2>
 
-很多框架在登录时都会换掉会话或 CSRF token，有的是默认行为，有的是官方指南的要求。于是在别的标签里登录后，旧标签的提交就会失败：
+很多框架在登录时都会换掉 session 或 CSRF token，有的是默认行为，有的是官方指南的要求。于是在别的标签里登录后，旧标签的提交就会失败：
 
 | 框架 | 旧标签会怎样 |
 | --- | --- |
-| [Laravel][laravel-guard] | 12.x 登录时会话和 CSRF token 一起换新，旧表单显示 419 Page Expired |
+| [Laravel][laravel-guard] | 12.x 登录时 session 和 CSRF token 一起换新，旧表单显示 419 Page Expired |
 | [Ruby on Rails][rails-guide] | 安全指南要求登录时调用 `reset_session`。照做之后，旧表单会触发 `InvalidAuthenticityToken`，默认返回 422 |
 | [Django][django] | 每次登录都换 CSRF token，旧表单 403。文档直接写明，在另一个标签登录就会遇到 |
 | [Spring Security][spring-csrf] | 登录成功后换掉 CSRF token，旧表单 403 |
-| [Spring 的 OAuth 登录][spring-oauth] | 会话里默认只存一份授权请求。两个标签先后发起登录，先发起的那个回来时 `state` 对不上 |
+| [Spring 的 OAuth 登录][spring-oauth] | Session 里默认只存一份授权请求。两个标签先后发起登录，先发起的那个回来时 `state` 对不上 |
 
 前四行都是“旧页面作废”。最后一行是另一种：只存一份，后来的盖掉先来的。Extic 两种都占了，所以既会报错，也会落错页面。
 
-也有专门处理多标签的做法。Keycloak 把一个浏览器的认证会话[按标签拆成多个子会话][keycloak-root]，登录页 URL 里带着 `tab_id` 参数，每个标签的进度和跳转地址各存各的。它还给子会话数量设了上限，[默认 300 个][keycloak-limit]。
+也有专门处理多标签的做法。Keycloak 把一个浏览器的认证 session [按标签拆成多个子 session][keycloak-root]，登录页 URL 里带着 `tab_id` 参数，每个标签的进度和跳转地址各存各的。它还给子 session 的数量设了上限，[默认 300 个][keycloak-limit]。
 
 <Skit
   img={hundred}
-  alt="达妮娅敲了一下键盘，浏览器窗口从电脑一直排到远处，西格莉卡捧着一叠号牌愣住了。"
-  aside="开一百个标签怎么办？"
+  alt="达妮娅敲了一下键盘，浏览器窗口从电脑一直排到远处，西格莉卡捧着一叠代表 session cookie 的号牌愣住了。"
+  aside
+  title="开一百个标签怎么办？"
   tease="达妮娅：“那我一口气开一百个登录页，服务器岂不是得替我存一百份？”"
   focus="58% 50%"
 >
@@ -424,7 +447,7 @@ import app from './img/app.webp';
 <Say who="sig">
 - 早就料到娅娅会挑这个刺
 - 每份流程状态也就几个字段，开销很小，再加两条限制就够了
-- 单个会话最多保留若干份，超了挤掉最旧的
+- 单个 session 最多保留若干份，超了挤掉最旧的
 - 每份几分钟自动过期
 </Say>
 <Say who="dan">
@@ -443,7 +466,7 @@ import app from './img/app.webp';
 
 <Lanes
   caption="还是同样的操作。这张是**设计示意**，不是实测记录。"
-  heads={[['标签 1', '从 LMS 进来'], ['号牌', '全浏览器共用'], ['标签 2', '从门户进来']]}
+  heads={[['标签 1', '从 LMS 进来'], ['Cookie', '全浏览器共用'], ['标签 2', '从门户进来']]}
   rows={[
     { ticket: 'A>B', leftStamp: '>B', left: { title: '交密码', text: ['单独记下，', '去 LMS'] } },
     { ticket: 'B', leftStamp: 'B', rightStamp: '>B', right: { title: '打开门户', text: ['单独记下，', '去门户'] } },
@@ -461,7 +484,7 @@ import app from './img/app.webp';
 
 ### 每次登录尝试单独保存状态
 
-会话下面挂多个<Term en="login flow">登录流程</Term>，每个流程有自己的 ID、目的地和进度。流程 ID 放在页面的隐藏字段或 URL 里，提交时带回来。
+Session 下面挂多个 <Term aka="登录流程">login flow</Term>，每个流程有自己的 ID、目的地和进度。流程 ID 放在页面的隐藏字段或 URL 里，提交时带回来。
 
 ```js title="服务端数据结构（示意）"
 session = {
@@ -478,7 +501,7 @@ session = {
 
 ### 已经登录时，旧页面的提交改为放行
 
-服务器收到一次性密码提交时，如果会话已经是“已登录”，说明另一个标签抢先完成了。这时不必报错，也不必再校验这个码，直接把用户送到这个流程的目的地：
+服务器收到一次性密码提交时，如果 session 已经是“已登录”，说明另一个标签抢先完成了。这时不必报错，也不必再校验这个码，直接把用户送到这个流程的目的地：
 
 ```js title="处理一次性密码提交（示意）"
 // POST /auth/second_factor   { flow, otp, csrf }
@@ -493,7 +516,7 @@ if (s.authenticated)                           // 别的标签已经登录完了
 if (!csrfMatches(csrf, s)) return fail(422, "页面已过期，请重新打开")
 if (!verifyTotp(s.user, otp))  return fail(401, "验证码不正确，或已经用过")
 
-rotateSession(s)                               // 仍然轮换会话，安全要求不变
+rotateSession(s)                               // 仍然轮换 session，安全要求不变
 s.authenticated = true
 delete s.flows[flow]
 return redirect(f.target)
@@ -526,7 +549,7 @@ Extic 把 401（码不对）和 422（页面过期）都显示成 `Login failed.
 - 页面已过期（CSRF token 不匹配、流程过期）：请从入口重新打开；
 - 已在其他标签登录：直接跳转，不需要提示。
 
-<Note>**不要这样修：**为了消除报错而关掉会话轮换，或者让 CSRF token 不随会话变化。这等于拆掉会话固定的防护，用安全换体验。</Note>
+<Note>**不要这样修：**为了消除报错而关掉 session 轮换，或者让 CSRF token 不随 session 变化。这等于拆掉 session fixation 的防护，用安全换体验。</Note>
 
 <H2 id="app" icon="phone">App 里的多个 WebView，也是两个标签</H2>
 
@@ -543,7 +566,8 @@ App 比浏览器多一个风险：它自己也会读写 Cookie，比如把登录
 <Skit
   img={app}
   alt="傍晚的长廊里，达妮娅举着手机，屏幕上有两个窗口，西格莉卡正在解释。"
-  aside="干脆把 WebView 隔开？"
+  aside
+  title="干脆把 WebView 隔开？"
   tease="达妮娅：“既然共享这么容易打架，给每个 WebView 单独一个 Cookie 盒子，互不往来不就省心了？”"
   focus="58% 50%"
 >
@@ -569,17 +593,16 @@ App 比浏览器多一个风险：它自己也会读写 Cookie，比如把登录
 
 <H2 id="refs" icon="book">术语</H2>
 
-| 中文 | 英文 | 一句话 |
+| 术语 | 中文 | 一句话 |
 | --- | --- | --- |
-| 会话 | session | 服务器上记录“这个访客走到哪一步”的那页记录 |
-| Cookie | cookie | 浏览器替网站保管、每次访问自动带上的小数据 |
-| 号牌 | session cookie | 装着会话编号的那个 Cookie，服务器凭它找到记录 |
-| 防伪印章 | CSRF token | 写在页面里、与会话配对的随机值，证明提交来自真正的页面 |
-| 会话固定 | session fixation | 让受害者用攻击者预先拿到的会话登录的攻击 |
-| 会话轮换 | session rotation | 权限提升时换发新会话编号，防会话固定 |
-| 一次性密码 | TOTP | 验证器 App 每 30 秒生成一个的数字码 |
-| 身份提供方 | identity provider (IdP) | 负责统一登录的系统，这里是 Extic |
-| 登录流程 | login flow | 一次具体的登录尝试，有自己的目的地和进度 |
+| session | 会话 | 服务器上保存的登录状态，记着这个访客走到了哪一步 |
+| session cookie | 会话 Cookie | 存在浏览器里的 session 编号，每次请求自动带上 |
+| CSRF token | 防跨站请求伪造令牌 | 写在页面里、与 session 绑定的随机值，证明提交来自网站自己的页面 |
+| session fixation | 会话固定 | 让受害者用攻击者预先拿到的 session 登录的攻击 |
+| session rotation | 会话轮换 | 权限提升时换发新的 session 编号，用来防 session fixation |
+| TOTP | 一次性密码 | 验证器 App 每 30 秒生成一个的数字码 |
+| identity provider (IdP) | 身份提供方 | 负责统一登录的系统，这里是 Extic |
+| login flow | 登录流程 | 一次具体的登录尝试，有自己的跳转目标和进度 |
 
 ### 参考资料
 
@@ -588,15 +611,15 @@ App 比浏览器多一个风险：它自己也会读写 Cookie，比如把登录
 - [RFC 6238 §5.2](https://www.rfc-editor.org/rfc/rfc6238.html#section-5.2)：TOTP 验证成功后不得再次接受同一个码
 - [RFC 6749 §10.12](https://www.rfc-editor.org/rfc/rfc6749.html#section-10.12)：OAuth 的 `state` 参数
 - [MDN: BroadcastChannel](https://developer.mozilla.org/docs/Web/API/BroadcastChannel)
-- [Laravel SessionGuard][laravel-guard]：登录时重新生成会话和 token
+- [Laravel SessionGuard][laravel-guard]：登录时重新生成 session 和 token
 - [Laravel 异常处理](https://github.com/laravel/framework/blob/12.x/src/Illuminate/Foundation/Exceptions/Handler.php)：CSRF 不匹配对应 419
 - [Rails 安全指南][rails-guide]：登录时 `reset_session`
 - [Rails 8.1 异常状态码](https://github.com/rails/rails/blob/8-1-stable/actionpack/lib/action_dispatch/middleware/exception_wrapper.rb)：`InvalidAuthenticityToken` 对应 422
 - [Django CSRF 文档][django]：登录后为什么会遇到 CSRF 失败
 - [Spring Security CSRF 文档][spring-csrf]：登录成功后清掉旧 token
-- [Spring Security 的授权请求存储][spring-oauth]：每个会话只存一份
-- [Keycloak RootAuthenticationSessionModel][keycloak-root]：一个浏览器会话对应多个标签
-- [Keycloak 认证会话上限][keycloak-limit]：默认 300
+- [Spring Security 的授权请求存储][spring-oauth]：每个 session 只存一份
+- [Keycloak RootAuthenticationSessionModel][keycloak-root]：一个浏览器 session 对应多个标签
+- [Keycloak 认证 session 上限][keycloak-limit]：默认 300
 
 以上链接于 2026 年 12 月 15 日核对。
 

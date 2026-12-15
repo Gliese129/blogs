@@ -31,7 +31,7 @@ const date = new Intl.DateTimeFormat(d.htmlLang, { dateStyle: 'long', timeZone: 
           <a href={localePath(lang, category)}>{d.categories[category] ?? category}</a>
           {data.kicker}
         </div>
-        <h1>{data.title}</h1>
+        <h1>{data.title.split(/(?<=[，、：])/).map((part) => <span>{part}</span>)}</h1>
         <p class="lede" set:html={rich(data.lede)} />
         <div class="meta">
           <time datetime={data.date.toISOString().slice(0, 10)}>{date}</time>
@@ -45,15 +45,34 @@ const date = new Intl.DateTimeFormat(d.htmlLang, { dateStyle: 'long', timeZone: 
     </div>
   </header>
 
-  {data.toc.length > 0 && (
-    <nav class="toc pad" aria-label={d.toc}>
-      {data.toc.map((s) => <a href={`#${s.id}`}>{s.label}</a>)}
-    </nav>
-  )}
-
-  <main class="pad">
-    <article class="col">
-      <slot />
-    </article>
-  </main>
+  <div class="reading">
+    {data.toc.length > 0 && (
+      <nav class="toc" aria-label={d.toc}>
+        {data.toc.map((s) => <a href={`#${s.id}`}>{s.label}</a>)}
+      </nav>
+    )}
+    <main>
+      <article>
+        <slot />
+      </article>
+    </main>
+  </div>
 </Base>
+
+<script>
+  // Mark the section being read in the list of sections.
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('.toc a')];
+  const sections = links.map((a) => document.getElementById(a.hash.slice(1))!);
+  let queued = false;
+  const mark = () => {
+    queued = false;
+    const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+    const now = atEnd ? sections.length - 1 : sections.findLastIndex((s) => s.getBoundingClientRect().top < innerHeight * 0.3);
+    links.forEach((a, i) => (i === now ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+  };
+  addEventListener('scroll', () => {
+    if (!queued) requestAnimationFrame(mark);
+    queued = true;
+  }, { passive: true });
+  mark();
+</script>

@@ -7,14 +7,14 @@
 .m-three.p2:not(.p4) .tB, .m-share.p2:not(.p4) .tB, .m-three.p4 .tC, .m-share.p4 .tC, .m-stamp.p2 .tC { opacity: 1; transform: none; }
 
 /* IssueTicket */
-.m-issue .node { top: 24px; width: 32%; min-height: 120px; }
+.m-issue .node { top: 14px; width: 32%; min-height: 120px; }
 .m-issue .br { left: 0; }
 .m-issue .sv { right: 0; }
 .m-issue.p2 .rec, .m-issue.p3 .slot .tag { opacity: 1; }
 .m-issue.p5 .rec { box-shadow: 0 0 0 3px var(--acc); }
 
 /* ThreeTickets */
-.m-three .flip { position: absolute; left: 50%; top: 14px; margin-left: -32px; width: 64px; height: 64px; }
+.m-three .flip { position: absolute; left: 50%; top: 8px; margin-left: -32px; width: 64px; height: 64px; }
 .road { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; gap: 4px; list-style: none; padding: 0 !important; margin: 0; font-size: 13px; align-items: center; }
 .road li { flex: 1; text-align: center; padding: 7px 2px; border-radius: 9px; color: var(--mute); background: var(--soft); transition: all 0.3s; line-height: 1.35; margin: 0; }
 .road .e { background: none; flex: 0.75; font-size: 12.5px; }
@@ -24,7 +24,7 @@
 .m-three.p4 .r3 { background: var(--tc); color: #fff; }
 
 /* SharedTicket */
-.m-share .node { top: 30px; width: 31%; min-height: 118px; }
+.m-share .node { top: 20px; width: 31%; min-height: 118px; }
 .m-share .t1 { left: 0; }
 .m-share .t2 { right: 0; }
 .m-share > .flip { position: absolute; left: 50%; top: 50%; margin: -30px; }
@@ -35,7 +35,7 @@
 .m-share.p1:not(.p2) .s1, .m-share.p3:not(.p4) .s3, .m-share.p4 .s4 { opacity: 1; }
 
 /* SessionFixation */
-.m-fixation { height: 310px; }
+.m-fixation { height: 284px; }
 .m-fixation .node { width: 30%; min-height: 92px; }
 .m-fixation .sv { width: 38%; left: 31%; top: 0; }
 .m-fixation .bad { left: 0; bottom: 0; color: var(--err); }
@@ -55,7 +55,7 @@
 .p5 .banner { opacity: 1; }
 
 /* StaleStamp */
-.m-stamp .node { top: 20px; min-height: 140px; }
+.m-stamp .node { top: 14px; min-height: 136px; }
 .m-stamp .pg { left: 0; width: 38%; }
 .m-stamp .tkn { right: 0; width: 30%; }
 .m-stamp .flip { margin-top: 6px; }
@@ -64,8 +64,8 @@
 .p3 .stamp { filter: grayscale(1); opacity: 0.55; }
 .p3 .stamp::after { opacity: 1; }
 .m-stamp .dim { color: var(--mute); }
-.m-stamp .en { display: block; margin: 0; }
-.mlink { position: absolute; left: 38%; right: 30%; top: 90px; border-top: 2px solid var(--ok); text-align: center; transition: border-color 0.3s; }
+.m-stamp .aka { display: block; margin: 0; }
+.mlink { position: absolute; left: 38%; right: 30%; top: 82px; border-top: 2px solid var(--ok); text-align: center; transition: border-color 0.3s; }
 .mlink span { position: relative; top: -13px; background: var(--card); padding: 0 6px; font-size: 13px; font-weight: 700; }
 .mlink .match { color: var(--ok); }
 .mlink .mismatch { color: var(--err); }
@@ -76,8 +76,8 @@
 .p1:not(.p3) .evt { opacity: 1; }
 
 /* OneDestination */
-.m-dest { height: 270px; }
-.m-dest .node { width: 36%; min-height: 88px; }
+.m-dest { height: 232px; }
+.m-dest .node { width: 36%; min-height: 66px; }
 .m-dest .nt { left: 50%; top: 0; transform: translateX(-50%); width: min(250px, 62%); min-height: 98px; }
 .m-dest .t1 { left: 0; bottom: 0; }
 .m-dest .t2 { right: 0; bottom: 0; }

@@ -9,6 +9,7 @@ const ja: Dict = {
   minutes: (n) => `約 ${n} 分`,
   toc: '目次',
   language: '言語',
+  skit: '小劇場',
   aside: '番外編',
   expand: '会話を開く',
   collapse: '閉じる',

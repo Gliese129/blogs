@@ -1,7 +1,25 @@
-.skit { margin: 32px 0; border-radius: 22px; background: var(--soft); padding: 14px; }
-.skit img { display: block; width: 100%; height: auto; border-radius: 14px; filter: brightness(var(--skit-dim, 1)); }
-.talk { padding: 14px 4px 4px; display: flex; flex-direction: column; gap: 12px; }
-.scn { margin: 0 !important; text-align: center; font-size: 14px; line-height: 1.5; color: var(--mute); }
+.skit { margin: 18px 0; border-radius: 16px; background: var(--soft); overflow: hidden; }
+
+/* folded: thumbnail, title and one line */
+.skit summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 18px; align-items: center; padding: 10px; }
+.skit summary::-webkit-details-marker { display: none; }
+.skit img { display: block; width: 100%; height: auto; border-radius: 12px; filter: brightness(var(--skit-dim, 1)); }
+.skit small { display: block; font-size: 13px; line-height: 1.5; color: var(--mute); }
+.skit b { display: block; font-size: 16.5px; line-height: 1.4; }
+.skit .tease { display: block; font-size: 14.5px; line-height: 1.55; color: var(--mute); margin: 2px 0 4px; }
+.skit .toggle { font-size: 14px; font-weight: 700; color: var(--acc); }
+.skit summary:hover .toggle { text-decoration: underline; text-underline-offset: 3px; }
+.skit .less { display: none; }
+
+/* open: full picture, then the conversation */
+.skit[open] summary { display: block; }
+.skit[open] .more, .skit[open] .tease { display: none; }
+.skit[open] .less { display: inline; }
+.skit[open] .info { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; padding: 14px 6px 0; }
+.skit[open] small { grid-column: 1/3; }
+
+.talk { padding: 4px 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.scene { margin: 0 !important; text-align: center; font-size: 14px; line-height: 1.5; color: var(--mute); }
 
 /* Sigrika sits on the left in every picture, Denia on the right. */
 .turn { --name: var(--sig); --bubble: var(--sig-bubble); max-width: 92%; }
@@ -10,41 +28,15 @@
 .turn.dan .who { text-align: right; }
 .turn ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
 .turn.dan ul { align-items: flex-end; }
-.turn li { margin: 0; padding: 8px 14px; font-size: 15.5px; line-height: 1.65; background: var(--bubble); border-radius: 16px; }
+.turn li { margin: 0; padding: 6px 13px; font-size: 15px; line-height: 1.6; background: var(--bubble); border-radius: 15px; }
 .turn li:first-child { border-top-left-radius: 5px; }
-.turn.dan li:first-child { border-radius: 16px 5px 16px 16px; }
-
-/* wide screens: picture beside the conversation */
-@media (min-width: 1040px) {
-  section.skit { margin-inline: calc(50% - min(50vw - 18px, 550px)); display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 3fr); gap: 18px; align-items: center; padding: 18px; }
-  section.skit .talk { padding: 0; }
-  section.skit .turn { max-width: 100%; }
-  section.skit li { padding: 8px 12px; font-size: 15px; }
-}
-
-/* folded side stories */
-.ex { padding: 0; overflow: hidden; }
-.ex summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 18px; align-items: center; padding: 14px; }
-.ex summary::-webkit-details-marker { display: none; }
-.ex summary b { display: block; font-size: 18px; line-height: 1.4; }
-.ex summary small { display: block; font-size: 13.5px; color: var(--mute); }
-.ex .tz { display: block; font-size: 15px; line-height: 1.65; color: var(--mute); margin: 4px 0 6px; }
-.ex .tog { font-size: 14.5px; font-weight: 700; color: var(--acc); }
-.ex .less, .ex[open] .more, .ex[open] .tz { display: none; }
-.ex[open] .less { display: inline; }
-.ex[open] summary { display: block; }
-.ex[open] summary img { margin-bottom: 14px; }
-.ex[open] summary > span { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; padding: 0 4px; }
-.ex[open] summary small { grid-column: 1/3; }
-.ex .talk { padding: 4px 18px 20px; }
+.turn.dan li:first-child { border-radius: 15px 5px 15px 15px; }
 
 @media (max-width: 520px) {
-  section.skit { padding: 10px; border-radius: 18px; }
-  .ex summary { grid-template-columns: 104px minmax(0, 1fr); gap: 12px; padding: 10px; }
-  .ex:not([open]) summary img { aspect-ratio: 3/4; object-fit: cover; }
-  .ex summary b { font-size: 16.5px; }
-  .ex .tz { font-size: 14px; line-height: 1.55; }
-  .ex .talk { padding: 4px 12px 16px; }
+  .skit summary { grid-template-columns: 104px minmax(0, 1fr); gap: 12px; padding: 10px; }
+  .skit:not([open]) summary img { aspect-ratio: 3/4; object-fit: cover; }
+  .skit .tease { font-size: 14px; line-height: 1.55; }
+  .talk { padding: 4px 12px 16px; }
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --skit-dim: 0.9; } }
 :root[data-theme='dark'] { --skit-dim: 0.9; }

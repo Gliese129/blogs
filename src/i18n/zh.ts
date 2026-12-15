@@ -7,6 +7,7 @@ const zh = {
   minutes: (n: number) => `约 ${n} 分钟`,
   toc: '目录',
   language: '语言',
+  skit: '小剧场',
   aside: '番外',
   expand: '展开对话',
   collapse: '收起',

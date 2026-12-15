@@ -34,12 +34,13 @@
 
   --font: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
-  --text: 17px;
-  --leading: 1.85;
+  --text: 16px;
+  --leading: 1.75;
 
-  --col: 700px; /* reading width */
+  --col: 720px; /* reading width */
+  --page: 1080px; /* widest layout */
 }
 :root[data-theme='light'] { color-scheme: light; }
 :root[data-theme='dark'] { color-scheme: dark; }
 :root:lang(ja) { --font: 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic UI', sans-serif; }
-:root:lang(en) { --font: Inter, system-ui, sans-serif; --leading: 1.7; }
+:root:lang(en) { --font: Inter, system-ui, sans-serif; --leading: 1.65; }

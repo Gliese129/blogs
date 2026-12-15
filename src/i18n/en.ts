@@ -9,6 +9,7 @@ const en: Dict = {
   minutes: (n) => `${n} min read`,
   toc: 'Contents',
   language: 'Language',
+  skit: 'Skit',
   aside: 'Side story',
   expand: 'Show the conversation',
   collapse: 'Hide',

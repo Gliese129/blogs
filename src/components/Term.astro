@@ -1,8 +1,8 @@
 ---
-/** A term on first use, with its English name beside it. */
+/** A term on first use; `aka` is its other name, shown small beside it. */
 interface Props {
-  en?: string;
+  aka?: string;
 }
 ---
 
-<span class="term"><slot />{Astro.props.en && <i class="en">{Astro.props.en}</i>}</span>
+<span class="term"><slot />{Astro.props.aka && <i class="aka">{Astro.props.aka}</i>}</span>
