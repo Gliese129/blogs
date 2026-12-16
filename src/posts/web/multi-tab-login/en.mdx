@@ -563,8 +563,10 @@ An app also has a risk that a browser does not: it reads and writes cookies itse
 Our rules are:
 
 - **Collect cookies only after reaching a real page beyond the login.** We decide this by whether the page has left the login flow’s paths (such as `/auth/session…` and `/assertions`), not by the cookie’s name.
-- **Logins for the same account run one at a time.** While one WebView is logging in, the other waits for it to get C, then opens its own page directly with C.
+- **Manual logins happen in a temporary WebView with its own cookie store.** Only one is open per account at a time. Once the login succeeds, we write the resulting C to the store that the long-lived WebViews share, then close the temporary WebView and empty its store.
 - **After one WebView logs in, reload the other one to its original destination if it is still on a login page.** This is our own version of telling the other tabs to continue.
+
+The second rule is a shortcut only an app can take, because an app can create its own cookie stores. A website can’t tell the browser to keep separate cookies for each tab, so in a browser the real fix is still for the server to store login state per flow.
 
 <Skit
   img={app}
@@ -586,12 +588,16 @@ Our rules are:
 <Say who="dan">
 - You know me so well
 - So it’d be like a private window: nice and clean, but you start from scratch every time
-- Then sharing is the whole point, and we just have to prevent a pileup in the half minute or so it takes to log in
+- Then sharing is the whole point, and things only collide in the half minute or so it takes to log in
 </Say>
 <Say who="sig">
 - Exactly!
-- Make the logins take turns for that half minute
+- So we only separate them for that half minute
+- Log in with a separate jar, move just the new claim tag into the shared one, and throw the separate jar away
 - Then you log in once, it works everywhere, and nobody crashes into anybody!
+</Say>
+<Say who="dan">
+- …Browser tabs don’t get to do that. Apps are such cheaters
 </Say>
 </Skit>
 
