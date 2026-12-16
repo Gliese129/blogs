@@ -117,6 +117,6 @@ import curve from './code/curve.csv?raw';
 
 发布流程会向 Pages 询问当前地址，所以 `gliese129.github.io/blogs/` 和自定义域名都能用，不用改代码。换域名时：
 
-1. DNS 加一条 `CNAME`：`blogs` → `gliese129.github.io`（在 Cloudflare 上先关掉代理，证书签发后再决定开不开）。
-2. 仓库 Settings → Pages → Custom domain 填 `blogs.isctcomp.app`。
+1. DNS 加一条 `CNAME`：`blog` → `gliese129.github.io`（在 Cloudflare 上先关掉代理，证书签发后再决定开不开）。
+2. 仓库 Settings → Pages → Custom domain 填 `blog.isctcomp.app`。
 3. 重新运行一次 Deploy。

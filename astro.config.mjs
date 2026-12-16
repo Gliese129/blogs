@@ -11,7 +11,7 @@ import mathErrors from './src/lib/math-errors.mjs';
 // The deploy workflow passes --site and --base, so the same source works at
 // gliese129.github.io/blogs/ and at a custom domain.
 export default defineConfig({
-  site: 'https://blogs.isctcomp.app',
+  site: 'https://blog.isctcomp.app',
   build: { format: 'directory' },
   integrations: [
     mdx(),
